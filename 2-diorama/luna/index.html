@@ -1,0 +1,507 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050811">
+  <title>After the Rain - Shenzhen Night Market</title>
+  <style>
+    * { box-sizing: border-box }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #050811 }
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+    canvas { display: block; width: 100%; height: 100%; outline: 0 }
+    .hint {
+      position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translate(-50%, 8px);
+      padding: 10px 14px; border: 1px solid rgba(177,220,226,.18); border-radius: 3px;
+      color: rgba(223,240,240,.72); background: rgba(5,10,18,.68); backdrop-filter: blur(12px);
+      font-size: 10px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap;
+      opacity: 0; pointer-events: none; transition: opacity 240ms ease, transform 240ms ease;
+    }
+    .hint.show { opacity: 1; transform: translate(-50%, 0) }
+    .hint b { color: #ffb16a; font-weight: 500 }
+    @media(max-width:520px) { .hint { font-size: 9px; letter-spacing: .08em } }
+  </style>
+</head>
+<body>
+  <div class="hint" id="hint"><b>Free camera</b> &nbsp; drag to orbit &nbsp; / &nbsp; scroll to dolly &nbsp; / &nbsp; C for flythrough</div>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js" } }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/controls/OrbitControls.js';
+    import { EffectComposer } from 'https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/postprocessing/UnrealBloomPass.js';
+
+    const hint = document.getElementById('hint');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050811);
+    scene.fog = new THREE.FogExp2(0x080d19, .021);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, .1, 120);
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .62, .62, .34);
+    composer.addPass(bloom);
+
+    const material = (color, emissive, intensity, roughness, metalness, opacity) => new THREE.MeshStandardMaterial({
+      color, emissive: emissive || 0, emissiveIntensity: intensity || 0,
+      roughness: roughness === undefined ? .8 : roughness, metalness: metalness || 0,
+      transparent: opacity !== undefined && opacity < 1, opacity: opacity === undefined ? 1 : opacity,
+      depthWrite: opacity === undefined || opacity >= 1
+    });
+    const M = [
+      material(0x1a2731,0,0,.38,.2), material(0x202d38,0,0,.42,.16), material(0x354550), material(0x171d28),
+      material(0x31545a,0x0b3438,.55,.12,.32), material(0x9c4939,0x40120d,.35,.35),
+      material(0x293747), material(0x3c4c5b), material(0x101e2b,0x071321,.25),
+      material(0x80c5c2,0x39bbb9,1.6,.4), material(0xffc27a,0xff762b,1.4,.4),
+      material(0x553b30), material(0x9a4434), material(0xd19654), material(0x286c61),
+      material(0x07343c,0x00d1dd,3.6,.32), material(0x6b1724,0xff174e,3.4,.28),
+      material(0x75501a,0xffa22a,3.3,.3), material(0x4a234e,0xf65be3,3.3,.28),
+      material(0x785321,0xffa63c,2.3,.35), material(0xef7627,0xff5312,2.7,.3),
+      material(0x171d24,0,0,.25,.35), material(0x819064), material(0x8e3040),
+      material(0x4f887f,0x164a43,.45), material(0x070b13),
+      material(0xf1dfc0,0xffc982,1,.65)
+    ];
+    const neonIds = [15,16,17,18,19,20];
+    const cube = new THREE.BoxGeometry(1,1,1);
+    const instances = new Map();
+    const temp = new THREE.Object3D();
+    function voxel(x,y,z,sx,sy,sz,id,rx,ry,rz) {
+      if (!instances.has(id)) instances.set(id,[]);
+      instances.get(id).push({p:[x,y,z],s:[sx,sy,sz],r:[rx||0,ry||0,rz||0]});
+    }
+    function cubeMesh(parent,x,y,z,sx,sy,sz,id) {
+      const o = new THREE.Mesh(cube,M[id]);
+      o.position.set(x,y,z); o.scale.set(sx,sy,sz); o.castShadow=true; o.receiveShadow=true; parent.add(o); return o;
+    }
+    const random = (() => { let seed=29841; return () => { seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; }; })();
+    const between = (a,b) => a+random()*(b-a);
+
+    // The rain-dark street and its little display plinth.
+    voxel(0,-.48,0,20.4,.76,16.4,3);
+    voxel(0,-.25,8.12,20,.18,.34,2); voxel(0,-.25,-8.12,20,.18,.34,2);
+    voxel(-10.12,-.25,0,.34,.18,16,2); voxel(10.12,-.25,0,.34,.18,16,2);
+    voxel(0,-.08,0,20,.18,16,0);
+    for(let x=-9.5;x<=9.5;x+=1) for(let z=-7.5;z<=7.5;z+=1)
+      if(random()<.29) voxel(x,.016,z,.96,.026,.96,random()<.45?1:0);
+    for(let x=-7.5;x<=7.5;x+=2) voxel(x,.025,.18,.82,.018,.055,2);
+    for(let i=0;i<36;i++) {
+      const x=between(-8.4,8.4), z=between(-6.8,6.8), w=between(.28,1.25), d=between(.16,.58);
+      voxel(x,.022,z,w,.018,d,random()<.54?4:24);
+      if(i%3===0) voxel(x+.08,.033,z,w*.62,.012,.024,[15,16,17,18][i%4]);
+    }
+    voxel(2.35,.025,1.2,.76,.035,.76,21);
+    for(let i=0;i<5;i++) voxel(2.08+i*.13,.047,1.2,.035,.012,.53,7);
+    voxel(-7.7,.035,3.8,.52,.045,.38,21);
+    for(let i=0;i<4;i++) voxel(-7.89+i*.12,.06,3.8,.025,.01,.3,7);
+
+    const glyphs={
+      '深':['00100','10111','01100','10111','10101','10111','00100'],
+      '圳':['10001','10001','11111','00100','00100','00100','00100'],
+      '夜':['00100','11111','00100','01110','00100','01010','10001'],
+      '市':['01110','00100','11111','00100','00100','00100','11111'],
+      '食':['00100','11111','00100','11111','10101','11111','00100'],
+      '堂':['00100','11111','10101','11111','00100','11111','11111'],
+      '面':['11111','10001','11111','10101','11111','10001','11111'],
+      '粉':['10100','01011','11101','01011','11101','01011','10100'],
+      '茶':['00100','11111','00100','11111','01010','10101','01010'],
+      '烧':['01010','11111','01010','10101','11111','00100','11111'],
+      '烤':['10101','11111','10101','11111','00100','11111','00100'],
+      'A':['010','101','111','101','101'],'B':['110','101','110','101','110'],
+      'C':['011','100','100','100','011'],'D':['110','101','101','101','110'],
+      'E':['111','100','110','100','111'],'F':['111','100','110','100','100'],
+      'G':['011','100','101','101','011'],'H':['101','101','111','101','101'],
+      'I':['111','010','010','010','111'],'J':['001','001','001','101','010'],
+      'K':['101','101','110','101','101'],'L':['100','100','100','100','111'],
+      'M':['101','111','111','101','101'],'N':['101','111','111','111','101'],
+      'O':['010','101','101','101','010'],'P':['110','101','110','100','100'],
+      'Q':['010','101','101','111','011'],'R':['110','101','110','101','101'],
+      'S':['011','100','010','001','110'],'T':['111','010','010','010','010'],
+      'U':['101','101','101','101','111'],'V':['101','101','101','101','010'],
+      'W':['101','101','111','111','101'],'X':['101','101','010','101','101'],
+      'Y':['101','101','010','010','010'],'Z':['111','001','010','100','111'],
+      ' ':['000','000','000','000','000']
+    };
+
+    // Kiosks are rotated cubes, with voxel-pixel glyphs for the glowing signs.
+    function stall(cx,cz,yaw,label,awning,neon) {
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      const put=(x,y,z,sx,sy,sz,id,extraYaw)=>voxel(cx+x*c+z*s,y,cz-x*s+z*c,sx,sy,sz,id,0,yaw+(extraYaw||0),0);
+      put(0,.78,.03,3.05,.55,.82,11); put(0,1.08,.03,3.2,.1,.92,13);
+      for(const x of [-1.42,1.42]) for(const z of [-.27,.33]) put(x,.34,z,.13,.7,.13,5);
+      put(0,1.36,-.54,2.95,.1,.12,11);
+      for(let x=-1.5;x<=1.5;x+=.5) put(x,2.28,-.12,.5,.32,1.62,Math.round((x+1.5)*2)%2?13:awning);
+      put(0,2.47,-.12,3.28,.12,1.72,11);
+      for(const x of [-1.52,1.52]) {
+        put(x,1.55,-.72,.13,1.55,.13,11); put(x,1.54,.49,.13,1.55,.13,11);
+        put(x,2.03,.38,.22,.22,.22,17);
+      }
+      put(0,1.72,.53,2.28,1.16,.16,25);
+      const size=.13,gap=.045,chars=Array.from(label),charW=5*size,total=chars.length*charW+Math.max(0,chars.length-1)*gap;
+      chars.forEach((ch,ci)=>{
+        (glyphs[ch]||glyphs.A).forEach((row,ry)=>Array.from(row).forEach((bit,rx)=>{
+          if(bit==='1') {
+            const lx=-total/2+ci*(charW+gap)+rx*size+size/2, ly=1.72+6*size/2-ry*size;
+            voxel(cx+lx*c+.64*s,ly,cz-lx*s+.64*c,size*.82,size*.82,.085,neon,0,yaw,0);
+          }
+        }));
+      });
+      put(-.65,1.22,-.08,.68,.12,.62,21); put(-.65,1.31,-.08,.54,.12,.52,11);
+      put(.52,1.22,-.08,.58,.12,.58,21); put(.52,1.3,-.08,.43,.11,.42,11);
+      put(-.65,1.39,-.08,.32,.08,.3,20); put(.52,1.38,-.08,.23,.06,.22,20);
+      put(-.65,1.49,-.08,.28,.08,.24,26); put(.52,1.48,-.08,.2,.06,.19,26);
+      put(-1.14,1.2,.32,.22,.2,.2,24); put(1.06,1.2,.31,.25,.22,.25,23);
+      put(-1.1,1.3,-.17,.13,.27,.13,17); put(-.91,1.3,-.17,.12,.25,.12,15);
+      put(1.12,.42,-.7,.48,.56,.48,23); put(1.12,.76,-.7,.38,.12,.38,11);
+      put(-1.08,1.17,.14,.33,.08,.28,21);
+      for(const x of [-1.24,1.24]) {
+        put(x,2.1,.68,.055,.27,.055,21);
+        for(let yy=0;yy<3;yy++) for(let xx=-1;xx<=1;xx++)
+          put(x+xx*.075,1.89+yy*.1,.68,.075,.09,.075,19);
+        put(x,1.78,.68,.045,.11,.045,17);
+      }
+      return {point:(x,y,z)=>[cx+x*c+z*s,y,cz-x*s+z*c],yaw};
+    }
+    const stalls=[
+      stall(-5.05,-3.45,0,'面粉',12,16),stall(-1.15,-3.55,0,'深夜',14,15),
+      stall(3.25,-3.5,0,'烧烤',13,17),stall(-7.35,-.25,Math.PI/2,'茶',14,18),
+      stall(7.35,-.25,-Math.PI/2,'食堂',12,16)
+    ];
+
+    // Repeating tower bays, roof equipment and lit apartment windows.
+    function tower(x,z,w,d,h,seed) {
+      voxel(x,h/2,z,w,h,d,6); voxel(x,h+.1,z,w+.24,.22,d+.24,7);
+      voxel(x,h*.72,z+d/2+.07,w+.08,.12,.14,7);
+      const cols=Math.floor(w/.72),floors=Math.floor((h-1)/.82);
+      for(let f=0;f<floors;f++) for(let col=0;col<cols;col++) {
+        const wx=x-w/2+.38+col*.72,wy=.68+f*.82,lit=((col*7+f*11+seed)%9)<4;
+        const win=lit?(((col+f+seed)%4===0)?9:10):8;
+        voxel(wx,wy,z+d/2+.105,.42,.48,.08,win);
+        if(col===0||col===cols-1) voxel(x+Math.sign(wx-x)*(w/2+.06),wy,z+.1,.08,.45,.48,win);
+      }
+      voxel(x+w*.18,h+.65,z,w*.34,.9,d*.42,7);
+      voxel(x-w*.22,h+.48,z+.25,.9,.58,.85,21);
+      voxel(x+w*.32,h+1.15,z-.15,.09,1.7,.09,21);
+      voxel(x+w*.32,h+1.9,z-.15,.52,.08,.08,7);
+      voxel(x-w*.12,h*.45,z+d/2+.18,.8,.1,.32,7);
+      for(let i=0;i<3;i++) voxel(x-w*.28+i*.23,h*.45+.22,z+d/2+.18,.16,.23,.17,[12,13,14][i]);
+    }
+    tower(-7.55,-6.35,5.1,3.9,12.7,2);
+    tower(-1.15,-7,5,3.6,9.2,5);
+    tower(6.65,-6.45,5.7,4.1,14.4,7);
+    for(let i=0;i<7;i++) {
+      const x=-15+i*4.8,h=5+random()*8,w=2.8+random()*1.8;
+      voxel(x,h/2,-14.5,w,h,2.1,6);
+      for(let f=1;f<h-1;f+=1.05) for(let c=-1;c<=1;c++)
+        if(random()>.35) voxel(x+c*.65,f,-13.38,.22,.31,.07,random()>.5?8:10);
+    }
+    // Tiny voxel-lit 深圳夜市 plaque on the high-rise face.
+    voxel(9.56,8.1,-4.29,.22,4.4,.2,25);
+    ['深','圳','夜','市'].forEach((ch,i)=>(glyphs[ch]).forEach((row,ry)=>Array.from(row).forEach((bit,rx)=>{
+      if(bit==='1') voxel(9.43+rx*.055,9.85-i*1-ry*.055,-4.16,.055,.055,.06,i%2?15:16);
+    })));
+    for(const [x,z,y] of [[-9.2,-4.4,5.6],[-5.4,-4.5,7.1],[4.5,-4.2,8.3],[8.7,-4.4,10.1]]) {
+      voxel(x,y,z,.64,.46,.48,21); voxel(x,y,z+.26,.38,.24,.035,7);
+      for(let i=0;i<3;i++) voxel(x-.18+i*.18,y,z+.29,.025,.17,.025,2);
+    }
+
+    // Sagging telecom lines made from short, individually rotated cubes.
+    function wire(ax,ay,az,bx,by,bz,sag,id) {
+      const dx=bx-ax,dy=by-ay,dz=bz-az,n=Math.ceil(Math.hypot(dx,dz)/.16);
+      for(let i=0;i<n;i++) {
+        const t=(i+.5)/n,t2=(i+1)/n;
+        const yy=ay+dy*t-Math.sin(Math.PI*t)*sag,yy2=ay+dy*t2-Math.sin(Math.PI*t2)*sag;
+        const len=Math.hypot(dx,dz)/n;
+        voxel(ax+dx*t,yy,az+dz*t,len*1.12,.035,.035,id,0,-Math.atan2(dz,dx),-Math.atan2(yy2-yy,len));
+      }
+    }
+    wire(-9,5.2,-2.1,9,4.8,-2.1,1.45,21); wire(-8,4.6,.5,8.8,5,.5,1.15,21);
+    wire(-7.5,4.4,-3.3,7.8,4.8,2.1,1.6,21); wire(-8.5,5.8,2.2,8.2,5.4,-3,1.05,21);
+    wire(-4.2,5.5,-6.5,3.2,4.8,2.8,1.3,21); wire(-1,6.2,-5,8.9,5.4,4.5,1.8,21);
+    for(const [x,z] of [[-4.1,-2.1],[2.8,.5],[5.7,-.1],[-1.2,1]]) {
+      voxel(x,4.8,z,.22,.32,.18,21); voxel(x,4.82,z+.11,.12,.12,.05,17);
+    }
+
+    // Stepped lanterns, crates, planters, and tiny street clutter.
+    function lantern(x,y,z,scale) {
+      voxel(x,y+scale*.64,z,.07*scale,.25*scale,.07*scale,21);
+      [[-.27,.42],[-.14,.68],[0,.82],[.14,.68],[.27,.42]].forEach(([dy,width])=>{
+        for(let xx=-2;xx<=2;xx++) if(Math.abs(xx)<=Math.round(width*3))
+          voxel(x+xx*.105*scale,y+dy*scale,z,.115*scale,.14*scale,.115*scale,19);
+      });
+      voxel(x,y-.43*scale,z,.055*scale,.22*scale,.055*scale,17);
+    }
+    lantern(-3.15,3.32,-1.9,1.05); lantern(3.75,3.55,-2.1,.94);
+    lantern(-7.45,3.1,2.6,.88); lantern(7.55,3.15,2.3,.94); lantern(.65,3.6,.15,.83);
+    for(const [x,z,id] of [[-3.1,1.7,23],[-2.7,1.72,11],[4.8,2.4,23],[5.25,2.4,11],[-7.2,5.3,11],[7.1,5.4,23]]) {
+      voxel(x,.3,z,.58,.58,.56,id); voxel(x,.61,z,.52,.055,.5,13); voxel(x,.35,z+.29,.42,.035,.035,7);
+    }
+    for(const [x,z] of [[-8.2,1.1],[8,1.2],[-4.4,4.9],[4.1,5.4]]) {
+      voxel(x,.24,z,.54,.44,.54,5); voxel(x,.5,z,.62,.09,.62,11);
+      for(let i=0;i<7;i++) voxel(x+between(-.32,.32),.85+between(-.08,.25),z+between(-.32,.32),.18,.44,.18,22);
+    }
+    // A produce cart and two low tea tables bring the busy market into the foreground.
+    voxel(.15,.54,3.18,1.72,.52,1.05,11); voxel(.15,.84,3.18,1.95,.1,1.18,13);
+    for(const x of [-.52,.82]) for(const z of [2.76,3.6]) {
+      voxel(x,.2,z,.3,.3,.14,21); voxel(x,.2,z,.08,.34,.18,7);
+    }
+    for(let i=0;i<8;i++) {
+      const x=-.55+(i%4)*.43,z=2.92+Math.floor(i/4)*.46;
+      voxel(x,1.01,z,.27,.22,.27,[16,17,22,23,13,20,24,10][i]);
+      voxel(x,1.13,z,.12,.06,.12,[17,20,13,16][i%4]);
+    }
+    for(let i=0;i<5;i++) voxel(-.65+i*.4,1.92,3.18,.39,.25,.8,i%2?12:14);
+    voxel(.15,2.08,3.18,2.12,.1,.92,11);
+    voxel(-3.9,.72,3.1,1.25,.12,.72,11);
+    for(const x of [-4.35,-3.45]) voxel(x,.38,3.1,.34,.54,.34,21);
+    for(const x of [-4.2,-3.85,-3.5]) { voxel(x,.84,3.08,.14,.13,.14,26); voxel(x,.93,3.08,.08,.06,.08,17); }
+    voxel(-4.72,.52,3.1,.2,.66,.2,15);
+    for(let i=0;i<3;i++) {
+      const x=-8.9+i*.35; for(let y=1;y<3.7;y+=.25) voxel(x,y,-1,.045,.05,.045,21);
+    }
+
+    // Collapse the static city into instanced draw calls.
+    for(const [id,list] of instances) {
+      const inst=new THREE.InstancedMesh(cube,M[id],list.length);
+      inst.castShadow=[3,5,6,7,11,12,13,14,22,23].includes(id);
+      inst.receiveShadow=true; inst.frustumCulled=false;
+      list.forEach((item,i)=>{
+        temp.position.set(item.p[0],item.p[1],item.p[2]); temp.rotation.set(item.r[0],item.r[1],item.r[2]);
+        temp.scale.set(item.s[0],item.s[1],item.s[2]); temp.updateMatrix(); inst.setMatrixAt(i,temp.matrix);
+      });
+      inst.instanceMatrix.needsUpdate=true; scene.add(inst);
+    }
+
+    scene.add(new THREE.HemisphereLight(0x7187b4,0x171a20,1.28));
+    const moon=new THREE.DirectionalLight(0x819dd2,1.25);
+    moon.position.set(-10,19,11); moon.castShadow=true; moon.shadow.mapSize.set(1024,1024);
+    moon.shadow.camera.left=-18; moon.shadow.camera.right=18; moon.shadow.camera.top=22; moon.shadow.camera.bottom=-18;
+    moon.shadow.bias=-.00035; moon.shadow.normalBias=.02; scene.add(moon);
+    function pointLight(color,intensity,distance,x,y,z) {
+      const o=new THREE.PointLight(color,intensity,distance,2); o.position.set(x,y,z); scene.add(o); return o;
+    }
+    pointLight(0xffa447,28,9,-5.1,3.1,-2.55); pointLight(0x39d9e4,24,8,-.9,3.2,-2.8);
+    pointLight(0xff5d5c,24,8,3.4,3.1,-2.7); pointLight(0xf05bd1,15,7,-7.5,3.05,-.2);
+    pointLight(0xffa346,16,7,7.5,3.1,-.1); pointLight(0x2acbd6,11,13,9,9,-4.2);
+    pointLight(0xff7342,8,11,-8,7,-4.2);
+
+    // Small articulated voxel people.
+    const actors=[];
+    function person(colors,pose) {
+      const root=new THREE.Group();
+      const skin=material(colors.skin,0,0,.9),shirt=material(colors.shirt,0,0,.84),pants=material(colors.pants,0,0,.92);
+      const apron=colors.apron?material(colors.apron,0,0,.9):shirt;
+      const part=(parent,x,y,z,sx,sy,sz,m)=>{
+        const o=new THREE.Mesh(cube,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;parent.add(o);return o;
+      };
+      part(root,0,1.05,0,.25,.27,.24,skin); part(root,0,1.2,0,.29,.08,.27,material(colors.hair,0,0,.95));
+      part(root,-.055,1.07,.126,.026,.035,.02,M[21]); part(root,.055,1.07,.126,.026,.035,.02,M[21]);
+      part(root,0,.69,0,.37,.49,.24,shirt); if(colors.apron)part(root,0,.65,.128,.25,.38,.025,apron);
+      const leftArm=new THREE.Group();leftArm.position.set(-.23,.86,0);root.add(leftArm);
+      part(leftArm,0,-.18,0,.14,.42,.15,shirt);part(leftArm,0,-.39,.025,.13,.13,.13,skin);
+      const rightArm=new THREE.Group();rightArm.position.set(.23,.86,0);root.add(rightArm);
+      part(rightArm,0,-.18,0,.14,.42,.15,shirt);part(rightArm,0,-.39,.025,.13,.13,.13,skin);
+      const leftLeg=new THREE.Group();leftLeg.position.set(-.1,.42,0);root.add(leftLeg);
+      part(leftLeg,0,-.18,0,.15,.42,.18,pants);part(leftLeg,0,-.39,.035,.18,.08,.26,M[21]);
+      const rightLeg=new THREE.Group();rightLeg.position.set(.1,.42,0);root.add(rightLeg);
+      part(rightLeg,0,-.18,0,.15,.42,.18,pants);part(rightLeg,0,-.39,.035,.18,.08,.26,M[21]);
+      if(pose==='serve'){leftArm.rotation.z=-.85;rightArm.rotation.z=.3;rightArm.rotation.x=-.65;}
+      if(pose==='eat'){rightArm.rotation.z=-.72;rightArm.rotation.x=-.65;}
+      if(pose==='bargain'){leftArm.rotation.z=-.55;rightArm.rotation.z=.52;rightArm.rotation.x=-.3;}
+      scene.add(root);return{root,leftArm,rightArm,leftLeg,rightLeg,pose};
+    }
+    const outfits=[
+      {skin:0xe4ac7f,hair:0x211d24,shirt:0x2f7778,pants:0x26313c},
+      {skin:0xdca37e,hair:0x302224,shirt:0xb64736,pants:0x303744},
+      {skin:0xf0bd91,hair:0x1a1b20,shirt:0xe0a452,pants:0x38423f},
+      {skin:0xc98c68,hair:0x29262b,shirt:0x596b8b,pants:0x222a35},
+      {skin:0xe0a17b,hair:0x282023,shirt:0x3b7962,pants:0x352f39}
+    ];
+    function vendor(kiosk,outfit) {
+      const p=person(Object.assign({},outfits[outfit],{apron:0xc9a56d}),'serve');
+      p.root.position.set(...kiosk.point(0,0,-.77));p.root.rotation.y=kiosk.yaw;p.root.scale.setScalar(.82);
+      actors.push({kind:'vendor',p,phase:between(0,6)});
+    }
+    function shopper(kiosk,offset,outfit,phase) {
+      const p=person(outfits[outfit],'bargain');
+      p.root.position.set(...kiosk.point(offset,.02,1.12));p.root.rotation.y=kiosk.yaw+Math.PI;p.root.scale.setScalar(.82);
+      actors.push({kind:'shopper',p,phase});
+    }
+    function walker(path,phase,outfit,pace) {
+      const p=person(outfits[outfit],'walk');p.root.scale.setScalar(.82);
+      actors.push({kind:'walker',p,path,phase,pace});
+    }
+    stalls.forEach((s,i)=>vendor(s,[1,4,2,3,0][i]));
+    shopper(stalls[1],-.88,2,.8);shopper(stalls[2],.78,3,2.7);
+    walker([[-5.8,.95],[-2.6,.9],[1.8,.95],[5.8,1.1]],.2,0,.16);
+    walker([[5.8,-1.05],[2.3,-.95],[-2.6,-.92],[-5.8,-.95]],1.7,2,.13);
+    walker([[-5.4,2.65],[-3,2.75],[-1.5,2.55]],3.1,3,.11);
+    walker([[4.9,2.5],[2.5,2.6],[1.1,2.35]],4.2,4,.12);
+    walker([[-1.6,-1.9],[.2,-2.2],[2.3,-2]],5.3,1,.1);
+    walker([[-6,4.55],[0,4.55],[6,4.55]],.4,4,.105);
+    walker([[6,5.25],[0,5.25],[-6,5.25]],2.1,2,.095);
+    const diner=person(Object.assign({},outfits[2],{apron:0x543a31}),'eat');
+    diner.root.position.set(-4.05,.58,-1.75);diner.root.scale.setScalar(.74);
+    cubeMesh(diner.root,0,.32,-.05,.52,.72,.48,23);actors.push({kind:'diner',p:diner});
+
+    // Two tiny scooters weave down the clear strip of wet asphalt.
+    function scooter() {
+      const root=new THREE.Group(),add=(x,y,z,sx,sy,sz,id)=>cubeMesh(root,x,y,z,sx,sy,sz,id);
+      for(const wx of [-.52,.53]) for(const [dx,dz] of [[-.16,0],[-.12,.11],[0,.16],[.12,.11],[.16,0],[.12,-.11],[0,-.16],[-.12,-.11]])
+        add(wx+dx,.17+dz,0,.13,.13,.16,21);
+      add(0,.45,0,.64,.22,.34,24);add(.28,.62,0,.44,.22,.36,13);
+      add(-.12,.72,0,.32,.12,.35,21);add(.48,.84,0,.07,.42,.07,21);
+      add(.42,1.04,0,.43,.08,.1,21);add(.56,.85,.13,.11,.09,.07,10);add(.56,.85,-.13,.11,.09,.07,10);
+      add(.62,.57,0,.09,.1,.15,9);
+      const rider=person(outfits[3],'walk');rider.root.position.set(-.08,.45,0);rider.root.scale.setScalar(.67);rider.root.rotation.z=-.2;
+      root.add(rider.root);scene.add(root);return root;
+    }
+    const bikes=[{root:scooter(),phase:0,speed:.23,z:.28},{root:scooter(),phase:Math.PI,speed:.18,z:-.58}];
+
+    const steam=[];
+    const steamMaterial=new THREE.MeshStandardMaterial({color:0xd5e0df,emissive:0x718990,emissiveIntensity:.24,transparent:true,opacity:.3,roughness:1,depthWrite:false});
+    function makeSteam(emitter,count,tint) {
+      for(let i=0;i<count;i++) {
+        steam.push({emitter,phase:random(),speed:between(.22,.4),spread:between(.08,.28),scale:between(.09,.18),tint});
+      }
+    }
+    makeSteam(stalls[0].point(-.65,1.52,-.08),8,0xc9d8d7);makeSteam(stalls[1].point(-.65,1.52,-.08),9,0xd7e7e2);
+    makeSteam(stalls[2].point(.52,1.52,-.08),8,0xe4d5c3);makeSteam(stalls[3].point(-.65,1.52,-.08),6,0xc9e1df);
+    makeSteam(stalls[4].point(.52,1.52,-.08),7,0xe1d3c9);
+    const steamMesh=new THREE.InstancedMesh(cube,steamMaterial,steam.length);
+    steam.forEach((p,i)=>steamMesh.setColorAt(i,new THREE.Color(p.tint)));
+    steamMesh.frustumCulled=false;scene.add(steamMesh);
+
+    const rainMaterial=new THREE.MeshStandardMaterial({color:0x7596a8,emissive:0x23465a,emissiveIntensity:.5,roughness:.4,transparent:true,opacity:.42});
+    const rainCount=150,rain=new THREE.InstancedMesh(cube,rainMaterial,rainCount),drops=[];
+    for(let i=0;i<rainCount;i++)drops.push({x:between(-10,10),y:between(1,18),z:between(-9,9),speed:between(3,7),drift:between(-.16,.16)});
+    rain.frustumCulled=false;scene.add(rain);
+
+    // A closed camera rail has a gentle street-level pass and a higher tower reveal.
+    const cameraPath=new THREE.CatmullRomCurve3([
+      [0,7.8,22],[13,8.5,19],[21,10,8],[18,15,1],[12,22,3],
+      [0,19,12],[-12,22,3],[-18,15,1],[-21,9,8],[-13,7,18]
+    ].map(a=>new THREE.Vector3(...a)),true,'catmullrom',.42);
+    const targetPath=new THREE.CatmullRomCurve3([
+      [0,3.2,0],[0,3.2,0],[1,3.4,0],[1,4,0],[0,4,0],
+      [0,3,0],[-1,4,0],[-1,4,0],[-1,3.5,0],[-1,3.2,0]
+    ].map(a=>new THREE.Vector3(...a)),true,'catmullrom',.42);
+    cameraPath.arcLengthDivisions=800;targetPath.arcLengthDivisions=800;
+    const controls=new OrbitControls(camera,renderer.domElement);
+    controls.enabled=false;controls.enableDamping=true;controls.dampingFactor=.065;
+    controls.minDistance=8;controls.maxDistance=42;controls.maxPolarAngle=Math.PI*.48;
+    controls.target.set(0,3.2,0);
+    let free=false,cinemaStart=performance.now(),transition=null;
+    const currentLook=new THREE.Vector3(0,3.2,0);
+    const poseAt=phase=>({pos:cameraPath.getPointAt((phase%1+1)%1),look:targetPath.getPointAt((phase%1+1)%1)});
+    function toggleCamera(){
+      if(!free){
+        free=true;transition=null;controls.enabled=true;controls.target.copy(currentLook);controls.update();hint.classList.add('show');
+      }else{
+        let bestPhase=0,best=Infinity;
+        for(let i=0;i<720;i++){
+          const phase=i/720,pose=poseAt(phase);
+          const score=pose.pos.distanceToSquared(camera.position)+pose.look.distanceToSquared(controls.target)*.8;
+          if(score<best){best=score;bestPhase=phase;}
+        }
+        free=false;controls.enabled=false;hint.classList.remove('show');
+        cinemaStart=performance.now()-bestPhase*30000;
+        transition={start:performance.now(),duration:1150,fromPos:camera.position.clone(),fromLook:controls.target.clone()};
+      }
+    }
+    window.addEventListener('keydown',e=>{
+      if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+      if(e.key.toLowerCase()==='c'){e.preventDefault();toggleCamera();}
+    });
+    renderer.domElement.tabIndex=0;
+    renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+
+    function animateActors(t){
+      for(const actor of actors){
+        const p=actor.p;
+        if(actor.kind==='walker'){
+          const u=(t*actor.pace+actor.phase)%1,path=actor.path,scaled=u*path.length,idx=Math.floor(scaled),mix=scaled-idx;
+          const a=path[idx],b=path[(idx+1)%path.length];
+          const x=THREE.MathUtils.lerp(a[0],b[0],mix),z=THREE.MathUtils.lerp(a[1],b[1],mix);
+          p.root.position.set(x,.02+Math.abs(Math.sin(t*7+actor.phase))*.035,z);
+          p.root.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);
+          const stride=Math.sin(t*7+actor.phase);
+          p.leftLeg.rotation.x=stride*.48;p.rightLeg.rotation.x=-stride*.48;
+          p.leftArm.rotation.x=-stride*.28;p.rightArm.rotation.x=stride*.28;
+        }else if(actor.kind==='vendor'){
+          p.root.position.y=.018+Math.sin(t*1.7+actor.phase)*.025;
+          p.rightArm.rotation.z=.28+Math.sin(t*1.9+actor.phase)*.13;
+          p.leftArm.rotation.z=-.85+Math.sin(t*1.4+actor.phase)*.06;
+        }else if(actor.kind==='diner'){
+          p.rightArm.rotation.z=-.72+Math.sin(t*1.4)*.12;
+        }else if(actor.kind==='shopper'){
+          p.root.position.y=.02+Math.sin(t*1.5+actor.phase)*.025;
+          p.rightArm.rotation.z=.52+Math.sin(t*1.8+actor.phase)*.11;
+        }
+      }
+      for(const bike of bikes){
+        const u=(t*bike.speed+bike.phase/(Math.PI*2))%1;
+        bike.root.position.set(-8.8+u*17.6,.04,bike.z+Math.sin(t*2.3+bike.phase)*.18);
+        bike.root.rotation.z=Math.sin(t*2.3+bike.phase)*.025;
+      }
+    }
+    function animateSteam(t){
+      steam.forEach((puff,i)=>{
+        const u=(t*puff.speed+puff.phase)%1,rise=u*1.65;
+        const fade=Math.sin(Math.PI*u),scale=puff.scale*(.7+u*1.15)*fade;
+        temp.position.set(
+          puff.emitter[0]+Math.sin((u+puff.phase)*8)*puff.spread,
+          puff.emitter[1]+rise,
+          puff.emitter[2]+Math.cos((u+puff.phase)*7)*puff.spread
+        );
+        temp.rotation.set(0,0,0);temp.scale.set(scale,scale,scale);temp.updateMatrix();steamMesh.setMatrixAt(i,temp.matrix);
+      });
+      steamMesh.instanceMatrix.needsUpdate=true;
+    }
+    function animateRain(dt){
+      for(let i=0;i<rainCount;i++){
+        const d=drops[i];d.y-=d.speed*dt;d.x+=d.drift*dt;
+        if(d.y<.15){d.y=17+between(0,3);d.x=between(-10,10);d.z=between(-9,9);}
+        temp.position.set(d.x,d.y,d.z);temp.rotation.set(.08,0,.12);temp.scale.set(.027,.12,.027);
+        temp.updateMatrix();rain.setMatrixAt(i,temp.matrix);
+      }
+      rain.instanceMatrix.needsUpdate=true;
+    }
+    const clock=new THREE.Clock();
+    function frame(now){
+      requestAnimationFrame(frame);
+      const dt=Math.min(clock.getDelta(),.05),t=now/1000;
+      animateActors(t);animateSteam(t);animateRain(dt);
+      neonIds.forEach((id,i)=>{
+        M[id].emissiveIntensity=(id===19?2.25:id===20?2.6:3.05)+Math.sin(t*(2+i*.17)+i*2.4)*.18;
+      });
+      if(!free){
+        const phase=((now-cinemaStart)/30000)%1,pose=poseAt(phase);
+        if(transition){
+          const raw=Math.min(1,(now-transition.start)/transition.duration),ease=raw*raw*(3-2*raw);
+          camera.position.lerpVectors(transition.fromPos,pose.pos,ease);
+          currentLook.lerpVectors(transition.fromLook,pose.look,ease);camera.lookAt(currentLook);
+          if(raw>=1)transition=null;
+        }else{camera.position.copy(pose.pos);currentLook.copy(pose.look);camera.lookAt(currentLook);}
+      }else{controls.update();currentLook.copy(controls.target);}
+      composer.render();
+    }
+    window.addEventListener('resize',()=>{
+      camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);bloom.setSize(innerWidth,innerHeight);
+    });
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

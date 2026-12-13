@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ru" class="ru" data-title-ru="Claude Haiku 5.5 vs GPT-6 Luna: три теста" data-title-en="Claude Haiku 5.5 vs GPT-6 Luna: three tests">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Haiku 5.5 vs GPT-6 Luna: три теста</title>
+<meta name="description" content="Дуэль Claude Haiku 5.5 и GPT-6 Luna: аркадная гонка, воксельный ночной рынок вслепую и заставка канала. Всё можно открыть в браузере.">
+<meta property="og:title" content="Claude Haiku 5.5 vs GPT-6 Luna: три теста">
+<meta property="og:description" content="Дуэль Claude Haiku 5.5 и GPT-6 Luna: аркадная гонка, воксельный ночной рынок вслепую и заставка канала. Всё можно открыть в браузере.">
+<meta property="og:image" content="https://kostikoneuro.github.io/haiku-5-5-vs-gpt-6-luna/media/1-haiku.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F4EDE1">
+<link rel="icon" href="media/icons/hamster.png">
+<script src="assets/lang.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Manrope:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+.sp{position:relative}.sp-btn{display:none}
+html:not(.scores-on) .win{display:none}
+html:not(.scores-on) .sp>:not(.sp-btn){visibility:hidden}
+html:not(.scores-on) .sp-btn{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;margin:0;padding:6px 10px;border:1px dashed #141414;border-radius:4px;background:repeating-linear-gradient(135deg,#FBF7EF 0 10px,#F4EDE1 10px 20px);color:#141414;font:800 15px/1.2 Manrope,sans-serif;cursor:pointer;text-align:center}
+html:not(.scores-on) .sp-btn:hover{background:#141414;color:#F4EDE1}
+html:not(.scores-on) div.sp{min-height:56px}
+.ptext{white-space:pre-wrap}
+</style>
+<script>(()=>{const r=document.documentElement,k='kk-results-haiku-5-5-vs-gpt-6-luna';
+try{if(sessionStorage.getItem(k)==='1')r.classList.add('scores-on')}catch{}
+document.addEventListener('click',e=>{if(e.target.closest('[data-reveal]')){r.classList.add('scores-on');try{sessionStorage.setItem(k,'1')}catch{}}});})();</script>
+</head>
+<body><main>
+<header class="top">
+  <a class="brand" href="https://www.youtube.com/@kosti_neuro" target="_blank" rel="noopener">
+    <img src="media/icons/hamster.png" alt="">
+    <span><b>Ботанутый Костя</b><small><span class="l-ru">тесты нейросетей · YouTube</span><span class="l-en">AI model tests · YouTube</span></small></span>
+  </a>
+  <nav class="chips">
+    <div class="lang" role="group" aria-label="Язык / Language"><button type="button" data-set-lang="ru" aria-pressed="true">RU</button><button type="button" data-set-lang="en" aria-pressed="false">EN</button></div>
+    <a class="chip" href="https://youtu.be/faJe51hMIOs" target="_blank" rel="noopener">&#9654; <span class="l-ru">Ролик</span><span class="l-en">Video</span></a>
+    <a class="chip" href="https://t.me/kostik_neuro" target="_blank" rel="noopener"><img src="media/icons/plane.png" alt="">Telegram</a>
+    <a class="chip" href="https://github.com/KostiKoNeuro/haiku-5-5-vs-gpt-6-luna" target="_blank" rel="noopener"><img src="media/icons/folder.png" alt="">GitHub</a>
+  </nav>
+</header>
+<section class="hero">
+  <div class="hero-main">
+    <div class="kicker"><span class="n">00</span><i></i><span class="l-ru">Дуэль моделей · 08.10.2026</span><span class="l-en">Model duel · 08.10.2026</span></div>
+    <h1 class="duel-h1"><span class="mq">Claude Haiku 5.5</span><em>vs</em><span class="mh">GPT-6 Luna</span></h1>
+    <p class="lead"><span class="l-ru">Два «малыша» с одинаковым ценником: Haiku 5.5 в Claude Code и GPT-6 Luna в Codex, обе на xhigh. Один промпт на тест, без подсказок и правок.</span><span class="l-en">Two small models with the same price tag: Haiku 5.5 in Claude Code and GPT-6 Luna in Codex, both at xhigh. One prompt per test, no hints, no fixes.</span></p>
+    <p><a class="btn or" href="https://youtu.be/faJe51hMIOs" target="_blank" rel="noopener">&#9654; <span class="l-ru">Смотреть ролик на YouTube</span><span class="l-en">Watch the video on YouTube</span></a></p>
+    <p class="mverdict sp"><span><b style="white-space:nowrap">1 : 0</b> <span class="l-ru">Гонку забрала Haiku, диорама — ничья, заставку выбирали зрители.</span><span class="l-en">Haiku takes the race, the diorama is a draw, the viewers picked the intro.</span> <a href="#numbers"><span class="l-ru">Замеры</span><span class="l-en">Numbers</span> ↓</a></span><button class="sp-btn" type="button" data-reveal aria-label="Показать результаты / Show the results"><span class="l-ru">Показать результаты</span><span class="l-en">Show the results</span></button></p>
+  </div>
+  <aside class="duelcard">
+    <div class="cap"><span class="l-ru">Итог трёх тестов</span><span class="l-en">Three tests in total</span></div>
+    <div class="tot" style="--mc:var(--q)">
+      <div class="who">Claude Haiku 5.5</div>
+      <div class="nums"><div><small><span class="l-ru">время</span><span class="l-en">time</span></small><span class="l-ru">1 ч 11 мин</span><span class="l-en">1h 11m</span><div class="mbar"><i style="width:96.4%"></i></div></div><div><small><span class="l-ru">цена</span><span class="l-en">cost</span></small>≈<span class="l-ru">$3,52</span><span class="l-en">$3.52</span><div class="mbar"><i style="width:100.0%"></i></div></div></div>
+    </div>
+    <div class="tot" style="--mc:var(--h)">
+      <div class="who">GPT-6 Luna</div>
+      <div class="nums"><div><small><span class="l-ru">время</span><span class="l-en">time</span></small><span class="l-ru">1 ч 13 мин</span><span class="l-en">1h 13m</span><div class="mbar"><i style="width:100.0%"></i></div></div><div><small><span class="l-ru">цена</span><span class="l-en">cost</span></small>≈<span class="l-ru">$0,63</span><span class="l-en">$0.63</span><div class="mbar"><i style="width:17.9%"></i></div></div></div>
+    </div>
+    <div class="verdict sp"><b style="white-space:nowrap">1 : 0</b><span><span class="l-ru">Гонку забрала Haiku, диорама — ничья, заставку выбирали зрители.</span><span class="l-en">Haiku takes the race, the diorama is a draw, the viewers picked the intro.</span></span><button class="sp-btn" type="button" data-reveal aria-label="Показать результаты / Show the results"><span class="l-ru">Показать результаты</span><span class="l-en">Show the results</span></button></div>
+  </aside>
+</section>
+
+<section class="section" id="tests">
+  <div class="kicker"><span class="n">01-03</span><i></i><span class="l-ru">Потыкай сам · гонки лучше с компьютера</span><span class="l-en">Try it yourself · races need a keyboard</span></div>
+  <h2><span class="l-ru">Три теста, <em>в браузере</em></span><span class="l-en">Three tests, <em>in your browser</em></span></h2>
+  <div class="rows">
+<article class="test" id="1-race">
+  <div class="test-head">
+    <div class="num">01<img src="media/icons/stopwatch.png" alt=""></div>
+    <div><div class="meta"><span class="l-ru">Тест 01 / 03 · браузерная игра</span><span class="l-en">Test 01 / 03 · browser game</span></div><h3><span class="l-ru">Гонка</span><span class="l-en">The race</span></h3><p><span class="l-ru">Аркадная гонка Neon Night Racer: ночное шоссе, неон, трафик и рискованные обгоны. Один промпт, без подсказок.</span><span class="l-en">Neon Night Racer, an arcade racer: a night highway, neon, traffic and risky overtakes. One prompt, no hints.</span></p></div>
+  </div>
+  <div class="duel">
+    <div class="side q">
+      <div class="who"><div>Claude Haiku 5.5<small>Anthropic</small></div></div>
+      <a class="shot" data-local href="1-race/haiku/"><img src="media/1-haiku.jpg" alt="" loading="lazy"></a>
+      <div class="metrics">
+      <div class="metric"><small><span class="l-ru">Чистое время</span><span class="l-en">Working time</span></small><b><span class="l-ru">34 мин</span><span class="l-en">34 min</span></b><div class="mbar"><i style="width:100.0%"></i></div></div>
+      <div class="metric"><small><span class="l-ru">Цена</span><span class="l-en">Cost</span></small><b><span class="l-ru">$0,89</span><span class="l-en">$0.89</span></b><div class="mbar"><i style="width:100.0%"></i></div><em><span class="l-ru">по ценам API</span><span class="l-en">list API prices</span></em></div>
+    </div>
+      <p class="note"><span class="l-ru">Неоновое шоссе с комбо до ×8, нитро, встречкой и замедлением при аварии.</span><span class="l-en">A neon highway with combos up to ×8, nitro, the oncoming lane and slow motion on a crash.</span><b class="win"> · <span class="l-ru">победа в тесте</span><span class="l-en">won this test</span></b></p>
+      <p class="keys"><span class="l-ru"><kbd>Enter</kbd>/<kbd>Space</kbd> старт · стрелки — руль и газ</span><span class="l-en"><kbd>Enter</kbd>/<kbd>Space</kbd> start · arrows to steer and drive</span></p>
+      <div class="cta"><a class="btn" data-local href="1-race/haiku/"><span class="l-ru">Играть</span><span class="l-en">Play</span> ↗</a></div>
+    </div>
+    <div class="side h">
+      <div class="who"><div>GPT-6 Luna<small>OpenAI</small></div></div>
+      <a class="shot" data-local href="1-race/luna/"><img src="media/1-luna.jpg" alt="" loading="lazy"></a>
+      <div class="metrics">
+      <div class="metric"><small><span class="l-ru">Чистое время</span><span class="l-en">Working time</span></small><b><span class="l-ru">13 мин</span><span class="l-en">13 min</span></b><div class="mbar"><i style="width:39.1%"></i></div></div>
+      <div class="metric"><small><span class="l-ru">Цена</span><span class="l-en">Cost</span></small><b><span class="l-ru">$0,10</span><span class="l-en">$0.10</span></b><div class="mbar"><i style="width:11.2%"></i></div><em><span class="l-ru">по ценам API</span><span class="l-en">list API prices</span></em></div>
+    </div>
+      <p class="note"><span class="l-ru">Сделана за 13 минут: ночное шоссе, очки и заряд ускорения за опасный обгон, пауза.</span><span class="l-en">Made in 13 minutes: a night highway, points and boost charge for close overtakes, a pause.</span></p>
+      <p class="keys"><span class="l-ru"><kbd>←</kbd><kbd>→</kbd> или <kbd>A</kbd><kbd>D</kbd> руль · <kbd>Shift</kbd>/<kbd>Space</kbd> ускорение · <kbd>Enter</kbd> старт · <kbd>P</kbd> пауза</span><span class="l-en"><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Shift</kbd>/<kbd>Space</kbd> boost · <kbd>Enter</kbd> start · <kbd>P</kbd> pause</span></p>
+      <div class="cta"><a class="btn" data-local href="1-race/luna/"><span class="l-ru">Играть</span><span class="l-en">Play</span> ↗</a></div>
+    </div>
+  </div>
+  <details class="prompt mini"><summary><span><span class="l-ru">Промпт теста</span><span class="l-en">The prompt</span> · <span class="l-ru">одинаковый для обеих</span><span class="l-en">same for both</span></span></summary>
+    <p class="pnote"><span class="l-ru">Модели получали этот текст на английском, дословно. Также в папке <a href="https://github.com/KostiKoNeuro/{R}/tree/main/prompts">prompts/</a>.</span><span class="l-en">Verbatim, exactly as both models got it. Also in <a href="https://github.com/KostiKoNeuro/{R}/tree/main/prompts">prompts/</a>.</span></p>
+    <div class="ptext"># Speedrun Test - Neon Night Racer
+
+Create a polished, fast and fun **retro arcade racing game** called **Neon Night Racer** that runs in the browser.
+
+The player drives a sports car at night down an endless highway through a neon synthwave city in the style of an 80s arcade cabinet: glowing grid, purple and pink sunset, palm trees, city skyline, light trails, rain-wet reflections.
+
+The core fantasy is:
+
+**the feeling of insane speed at night, one mistake away from a crash.**
+
+Requirements:
+
+- Responsive keyboard controls with a strong sense of speed (camera, motion, road lines, sound, screen effects).
+- Traffic and obstacles that make the player react, dodge and take risks. Difficulty grows over time.
+- At least one risk/reward mechanic (for example: near-miss bonus, boost, combo multiplier). Choose it yourself.
+- Score, best score, a crash moment with impact, a game over screen and instant restart.
+- Music and sound effects generated in code (no external audio files).
+- The game must look like a finished arcade game, not a prototype with placeholder shapes.
+- Deliver one `index.html` that runs from a simple local HTTP server. Libraries from a public CDN are allowed. No external images, models or audio files.
+
+Gameplay details, camera, visual style, balancing and all technical decisions are yours.
+
+Do not ask questions. Build it, run it, play it yourself, and fix anything that breaks before finishing.</div></details>
+</article>
+<article class="test" id="2-diorama">
+  <div class="test-head">
+    <div class="num">02<img src="media/icons/monitors.png" alt=""></div>
+    <div><div class="meta"><span class="l-ru">Тест 02 / 03 · 3D-сцена</span><span class="l-en">Test 02 / 03 · 3D scene</span></div><h3><span class="l-ru">Диорама вслепую</span><span class="l-en">Blind diorama</span></h3><p><span class="l-ru">Живая воксельная диорама ночного рынка Шэньчжэня. Камера сама делает облёт на 30 секунд, клавиша C включает свободную камеру. В ролике показывал вслепую.</span><span class="l-en">A living voxel diorama of a Shenzhen night market. The camera flies a 30-second loop by itself, C switches to a free camera. Shown blind in the video.</span></p></div>
+  </div>
+  <div class="duel">
+    <div class="side q">
+      <div class="who"><div>Claude Haiku 5.5<small>Anthropic</small></div></div>
+      <a class="shot" data-local href="2-diorama/haiku/"><img src="media/2-haiku.jpg" alt="" loading="lazy"></a>
+      <div class="metrics">
+      <div class="metric"><small><span class="l-ru">Чистое время</span><span class="l-en">Working time</span></small><b><span class="l-ru">17 мин</span><span class="l-en">17 min</span></b><div class="mbar"><i style="width:100.0%"></i></div></div>
+      <div class="metric"><small><span class="l-ru">Цена</span><span class="l-en">Cost</span></small><b><span class="l-ru">$0,90</span><span class="l-en">$0.90</span></b><div class="mbar"><i style="width:100.0%"></i></div><em><span class="l-ru">по ценам API</span><span class="l-en">list API prices</span></em></div>
+    </div>
+      <p class="note"><span class="l-ru">Около 100 человечков, 16 скутеров, морось и отражения в лужах. Своё творение Haiku проверяла по скриншотам.</span><span class="l-en">About 100 little people, 16 scooters, drizzle and reflections in the puddles. Haiku checked its work from screenshots.</span><b class="win"> · <span class="l-ru">ничья</span><span class="l-en">draw</span></b></p>
+      <p class="keys"><span class="l-ru"><kbd>C</kbd> свободная камера и обратно</span><span class="l-en"><kbd>C</kbd> free camera and back</span></p>
+      <div class="cta"><a class="btn" data-local href="2-diorama/haiku/"><span class="l-ru">Играть</span><span class="l-en">Play</span> ↗</a></div>
+    </div>
+    <div class="side h">
+      <div class="who"><div>GPT-6 Luna<small>OpenAI</small></div></div>
+      <a class="shot" data-local href="2-diorama/luna/"><img src="media/2-luna.jpg" alt="" loading="lazy"></a>
+      <div class="metrics">
+      <div class="metric"><small><span class="l-ru">Чистое время</span><span class="l-en">Working time</span></small><b><span class="l-ru">14 мин</span><span class="l-en">14 min</span></b><div class="mbar"><i style="width:87.3%"></i></div></div>
+      <div class="metric"><small><span class="l-ru">Цена</span><span class="l-en">Cost</span></small><b><span class="l-ru">$0,10</span><span class="l-en">$0.10</span></b><div class="mbar"><i style="width:11.1%"></i></div><em><span class="l-ru">по ценам API</span><span class="l-en">list API prices</span></em></div>
+    </div>
+      <p class="note"><span class="l-ru">Компактный квартал: ряд ларьков с неоновыми вывесками, человечки и башни со светящимися окнами вокруг.</span><span class="l-en">A compact block: a row of stalls with neon signs, little people and towers with lit windows around.</span><b class="win"> · <span class="l-ru">ничья</span><span class="l-en">draw</span></b></p>
+      <p class="keys"><span class="l-ru"><kbd>C</kbd> свободная камера и обратно</span><span class="l-en"><kbd>C</kbd> free camera and back</span></p>
+      <div class="cta"><a class="btn" data-local href="2-diorama/luna/"><span class="l-ru">Играть</span><span class="l-en">Play</span> ↗</a></div>
+    </div>
+  </div>
+  <details class="prompt mini"><summary><span><span class="l-ru">Промпт теста</span><span class="l-en">The prompt</span> · <span class="l-ru">одинаковый для обеих</span><span class="l-en">same for both</span></span></summary>
+    <p class="pnote"><span class="l-ru">Модели получали этот текст на английском, дословно. Также в папке <a href="https://github.com/KostiKoNeuro/{R}/tree/main/prompts">prompts/</a>.</span><span class="l-en">Verbatim, exactly as both models got it. Also in <a href="https://github.com/KostiKoNeuro/{R}/tree/main/prompts">prompts/</a>.</span></p>
+    <div class="ptext"># Visual Test - Night Market Voxel Diorama
+
+Create a beautiful, atmospheric **3D voxel diorama of a busy night market in Shenzhen**, rendered in the browser.
+
+Picture a small, dense block of the city at night after the rain: food stalls with steam rising from woks and noodle pots, glowing neon signs and paper lanterns, tangled overhead wires, scooters weaving through, small voxel people walking, eating and bargaining, wet ground reflecting the lights, residential towers with lit windows rising behind.
+
+The core fantasy is:
+
+**a tiny living world you want to pause and look at for a long time.**
+
+Requirements:
+
+- Everything is built from voxels (cubes) and generated procedurally in code. No external models, images or textures.
+- The scene must feel alive: moving people and scooters, flickering signs, steam, smoke or light rain, small details that reward a closer look.
+- **Cinematic mode by default:** when the page opens, the camera performs a smooth, seamless **30-second looping flythrough** that shows the best views of the diorama. No UI visible in this mode.
+- Press **C** to switch to free orbit camera control, press **C** again to return to the cinematic loop.
+- Lighting and mood are the priority: night atmosphere, warm and neon light sources, glow, depth.
+- Smooth performance on a modern desktop.
+- Deliver one `index.html` that runs from a simple local HTTP server. Libraries from a public CDN are allowed.
+
+Composition, details, color palette, camera path and all technical decisions are yours.
+
+Do not ask questions. Build it, run it, watch the full 30-second loop, and fix anything that looks broken before finishing.</div></details>
+</article>
+<article class="test" id="3-intro">
+  <div class="test-head">
+    <div class="num">03<img src="media/icons/poll.png" alt=""></div>
+    <div><div class="meta"><span class="l-ru">Тест 03 / 03 · видео</span><span class="l-en">Test 03 / 03 · video</span></div><h3><span class="l-ru">Заставка канала</span><span class="l-en">Channel intro</span></h3><p><span class="l-ru">10-секундная заставка для канала «Ботанутый Костя»: модель сама собирает её в OpenMontage, на генерации бюджет $1.</span><span class="l-en">A 10-second intro for the channel, built by the model itself in OpenMontage with a $1 budget for generations.</span></p></div>
+  </div>
+  <div class="duel">
+    <div class="side q">
+      <div class="who"><div>Claude Haiku 5.5<small>Anthropic</small></div></div>
+      <a class="shot" data-local href="3-intro/haiku.mp4"><img src="media/3-haiku.jpg" alt="" loading="lazy"></a>
+      <div class="metrics">
+      <div class="metric"><small><span class="l-ru">Чистое время</span><span class="l-en">Working time</span></small><b><span class="l-ru">20 мин</span><span class="l-en">20 min</span></b><div class="mbar"><i style="width:45.0%"></i></div></div>
+      <div class="metric"><small><span class="l-ru">Цена</span><span class="l-en">Cost</span></small><b><span class="l-ru">$1,78</span><span class="l-en">$1.78</span></b><div class="mbar"><i style="width:100.0%"></i></div><em><span class="l-ru">по ценам API</span><span class="l-en">list API prices</span></em></div>
+    </div>
+      <p class="note"><span class="l-ru">В терминале обучается train_kostya.py, ошибка падает до нуля, а на вопрос «кто ты?» модель отвечает токенами «Бот · ан · утый · Ко · стя» в бит.</span><span class="l-en">train_kostya.py trains in a terminal, the loss drops to zero, and asked “who are you?” the model answers in tokens on the beat.</span></p>
+      <div class="cta"><a class="btn" data-local href="3-intro/haiku.mp4"><span class="l-ru">Смотреть</span><span class="l-en">Watch</span> ↗</a></div>
+    </div>
+    <div class="side h">
+      <div class="who"><div>GPT-6 Luna<small>OpenAI</small></div></div>
+      <a class="shot" data-local href="3-intro/luna.mp4"><img src="media/3-luna.jpg" alt="" loading="lazy"></a>
+      <div class="metrics">
+      <div class="metric"><small><span class="l-ru">Чистое время</span><span class="l-en">Working time</span></small><b><span class="l-ru">46 мин</span><span class="l-en">46 min</span></b><div class="mbar"><i style="width:100.0%"></i></div></div>
+      <div class="metric"><small><span class="l-ru">Цена</span><span class="l-en">Cost</span></small><b><span class="l-ru">$0,49</span><span class="l-en">$0.49</span></b><div class="mbar"><i style="width:27.5%"></i></div><em><span class="l-ru">по ценам API</span><span class="l-en">list API prices</span></em></div>
+    </div>
+      <p class="note"><span class="l-ru">«Нейро-семечко» прорастает в лаборатории-теплице двумя ростками, божья коровка-отладчик ловит ошибку, в конце штамп на карточке образца.</span><span class="l-en">A “neuro seed” sprouts into two seedlings in a lab greenhouse, a debugger ladybug catches a bug, and a stamp lands on the specimen card.</span></p>
+      <div class="cta"><a class="btn" data-local href="3-intro/luna.mp4"><span class="l-ru">Смотреть</span><span class="l-en">Watch</span> ↗</a></div>
+    </div>
+  </div>
+  <details class="prompt mini"><summary><span><span class="l-ru">Промпт теста</span><span class="l-en">The prompt</span> · <span class="l-ru">одинаковый для обеих</span><span class="l-en">same for both</span></span></summary>
+    <p class="pnote"><span class="l-ru">Модели получали этот текст на английском, дословно. Также в папке <a href="https://github.com/KostiKoNeuro/{R}/tree/main/prompts">prompts/</a>.</span><span class="l-en">Verbatim, exactly as both models got it. Also in <a href="https://github.com/KostiKoNeuro/{R}/tree/main/prompts">prompts/</a>.</span></p>
+    <div class="ptext"># Video Test - Channel Intro Battle (OpenMontage)
+
+Create a **10-second animated intro video** for the YouTube channel **«Ботанутый Костя»** using **OpenMontage, which is installed on this computer** at:
+
+`&lt;папка OpenMontage&gt;`
+
+## Workspace
+
+- You are running inside the OpenMontage folder. Before doing anything else, read `AGENT_GUIDE.md` and follow its rules, pipelines, skills and tools. If your working directory is not `&lt;папка OpenMontage&gt;`, stop and tell me.
+- Use OpenMontage&#x27;s own capabilities: its pipelines, director skills, tool registry, composition runtimes (Remotion / HyperFrames), audio tools and reviewer. Run the preflight and check which tools are actually available on this machine instead of assuming.
+- Project ID: `intro-battle-{MODEL}`. All files and the final render go inside this project&#x27;s workspace.
+
+## The brief
+
+- Channel: **«Ботанутый Костя»** (exact Cyrillic spelling). A Russian-speaking YouTube channel about AI models, vibe coding and automation. The host tests new neural networks, builds apps with them and compares them. Tone: smart, nerdy, playful, self-ironic, energetic.
+- Duration: **exactly 10 seconds**. Format: **1920x1080, 30 fps, MP4 with sound**.
+- The channel name must be clearly readable on screen for at least the final 1.5 seconds and must be spelled exactly «Ботанутый Костя».
+- Sound design and/or music must be synced to the motion.
+- Voice-over is optional: use it only if it makes the intro better.
+- It will be played at the start of every video, so it must be memorable and rewatchable. **A concept, not just flying text.** Surprise me.
+
+## Rules
+
+- **Tools:** paid generation goes **only through kie.ai**, using the OpenMontage tools `kie_image` (images, GPT Image 2.5 Flare), `kie_video` (Kling 3.0 / Hailuo / Veo 3.1 clips), `kie_music` (Suno music) and `kie_tts` (ElevenLabs voice). The key is already configured in `.env`. Do not use any other paid provider. Free and local tools (composition runtimes, FFmpeg, local audio) are allowed without limits.
+- **Budget:** maximum **$1** of kie.ai spend for this whole run. This is a hard limit and it is also enforced by the tools: each kie tool refuses a call that would exceed the limit and reports `budget_remaining_usd` after every call. Plan the paid calls to fit, prefer cheaper models and short clips, announce each paid call (tool, model, estimated cost) before making it, but do not wait for my reply.
+- **Approvals:** I explicitly pre-authorize the full run. All approval gates are approved in advance, including the proposal, the composition runtime choice (present both runtimes briefly in your plan, then choose yourself), the music plan, the assets review, paid kie.ai calls within the budget, and any fallback that stays within kie.ai and local tools. Record this pre-authorization as an `approval_policy` entry in the `decision_log`, then work autonomously from idea to final render without waiting for me.
+- **Quality check:** before finishing, render the final video, check frames from the beginning, middle and end, confirm the duration, resolution, audio track and the spelling of the channel name, and fix anything wrong.
+
+## Finish
+
+When done, reply with:
+
+1. The exact path to the final MP4.
+2. One paragraph describing the concept.
+3. The pipeline, runtime and main tools you used.
+4. Total kie.ai spend for this run (from `projects/intro-battle-{MODEL}/kie_spend.json`).
+
+Do not ask questions. Make all creative and technical decisions yourself.</div></details>
+</article>
+  </div>
+</section>
+
+<section class="section" id="numbers">
+  <div class="kicker"><span class="n">04</span><i></i><span class="l-ru">Замеры</span><span class="l-en">Numbers</span></div>
+  <h2><span class="l-ru">Время и <em>деньги</em></span><span class="l-en">Time and <em>cost</em></span></h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th colspan="2" class="g q sep">Claude Haiku 5.5</th><th colspan="2" class="g h sep">GPT-6 Luna</th></tr>
+    <tr><th scope="col"><span class="l-ru">Тест</span><span class="l-en">Test</span></th><th scope="col" class="sep"><span class="l-ru">Время</span><span class="l-en">Time</span></th><th scope="col"><span class="l-ru">Цена</span><span class="l-en">Cost</span></th><th scope="col" class="sep"><span class="l-ru">Время</span><span class="l-en">Time</span></th><th scope="col"><span class="l-ru">Цена</span><span class="l-en">Cost</span></th></tr></thead>
+    <tbody>
+<tr><th scope="row"><span class="n">01</span><span class="l-ru">Гонка</span><span class="l-en">The race</span></th><td class="sep"><span class="l-ru">34 мин</span><span class="l-en">34 min</span></td><td><span class="l-ru">$0,89</span><span class="l-en">$0.89</span></td><td class="sep"><span class="l-ru">13 мин</span><span class="l-en">13 min</span></td><td><span class="l-ru">$0,10</span><span class="l-en">$0.10</span></td></tr>
+<tr><th scope="row"><span class="n">02</span><span class="l-ru">Диорама вслепую</span><span class="l-en">Blind diorama</span></th><td class="sep"><span class="l-ru">17 мин</span><span class="l-en">17 min</span></td><td><span class="l-ru">$0,90</span><span class="l-en">$0.90</span></td><td class="sep"><span class="l-ru">14 мин</span><span class="l-en">14 min</span></td><td><span class="l-ru">$0,10</span><span class="l-en">$0.10</span></td></tr>
+<tr><th scope="row"><span class="n">03</span><span class="l-ru">Заставка канала</span><span class="l-en">Channel intro</span></th><td class="sep"><span class="l-ru">20 мин</span><span class="l-en">20 min</span></td><td><span class="l-ru">$1,78</span><span class="l-en">$1.78</span></td><td class="sep"><span class="l-ru">46 мин</span><span class="l-en">46 min</span></td><td><span class="l-ru">$0,49</span><span class="l-en">$0.49</span></td></tr>
+</tbody>
+    <tfoot><tr><th scope="row"><span class="l-ru">Итого</span><span class="l-en">Total</span></th><td class="sep"><span class="l-ru">1 ч 11 мин</span><span class="l-en">1h 11m</span></td><td>≈<span class="l-ru">$3,52</span><span class="l-en">$3.52</span></td><td class="sep"><span class="l-ru">1 ч 13 мин</span><span class="l-en">1h 13m</span></td><td>≈<span class="l-ru">$0,63</span><span class="l-en">$0.63</span></td></tr></tfoot>
+  </table></div>
+  <p class="small"><span class="l-ru">Время — чистое время работы модели по логам. Цена — по потраченным токенам по официальным ценам API. Ценник у моделей одинаковый, но Haiku дороже: длинные запросы у неё идут по повышенному тарифу. В цене заставки есть $0,06 генераций на kie.ai, в итог они не входят.</span><span class="l-en">Time is the model's working time from the logs. Cost is from the tokens used at official API prices. The list price is the same, but Haiku costs more: its long requests go at a higher rate. The intro cost includes $0.06 of kie.ai generations, the total does not.</span></p>
+  <p class="small"><span class="l-ru">Все модели канала в одной таблице: <a href="https://rating.kostya.app">rating.kostya.app</a></span><span class="l-en">All models of the channel in one table: <a href="https://rating.kostya.app">rating.kostya.app</a></span></p>
+</section>
+<section class="tg"><img src="media/icons/plane.png" alt="">
+<div><b>@kostik_neuro</b><p><span class="l-ru">Новые тесты нейросетей и обсуждения — в Telegram-канале.</span><span class="l-en">New AI model tests and discussions in my Telegram channel.</span></p></div>
+<a class="btn or" href="https://t.me/kostik_neuro" target="_blank" rel="noopener"><span class="l-ru">Подписаться</span><span class="l-en">Subscribe</span> ↗</a></section>
+<footer><span>© Ботанутый Костя · Claude Haiku 5.5 vs GPT-6 Luna · 08.10.2026</span><span><a href="https://youtu.be/faJe51hMIOs">YouTube</a> · <a href="https://t.me/kostik_neuro">Telegram</a> · <a href="https://rating.kostya.app">rating.kostya.app</a> · <a href="https://github.com/KostiKoNeuro/haiku-5-5-vs-gpt-6-luna">GitHub</a></span></footer>
+</main>
+</body></html>

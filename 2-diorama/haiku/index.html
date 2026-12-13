@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Night Market · Voxel Diorama</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07061a; overflow: hidden; }
+  canvas { display: block; }
+  #hint {
+    position: fixed; left: 16px; bottom: 14px;
+    font: 500 12px/1.4 ui-monospace, Consolas, monospace;
+    letter-spacing: .06em; color: #ffd9a0; opacity: 0;
+    text-shadow: 0 0 10px rgba(255, 140, 60, .6);
+    transition: opacity 1.2s ease; pointer-events: none; user-select: none;
+  }
+  #hint.show { opacity: .8; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="hint">ORBIT · drag to look · scroll to zoom · C — back to the cinematic loop</div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =====================================================================
+   0. UTILITIES  (seeded, so the city is identical on every visit)
+   ===================================================================== */
+let seedState = 20261008;
+function rnd() {                       // mulberry32
+  seedState |= 0; seedState = (seedState + 0x6d2b79f5) | 0;
+  let t = Math.imul(seedState ^ (seedState >>> 15), 1 | seedState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const rr = (a, b) => a + (b - a) * rnd();
+const ri = (a, b) => Math.floor(rr(a, b + 1));
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const wrapX = (x) => ((((x + 32) % 64) + 64) % 64) - 32;   // street loops over the 64-unit diorama
+
+const LOOP_SECONDS = 30;
+const FOV = 46;
+
+/* =====================================================================
+   1. PALETTE
+   ===================================================================== */
+const C = {
+  asphalt: 0x1c1e26, asphalt2: 0x262a33, paver: 0x3b404b, paver2: 0x464c58,
+  plinth: 0x1b1d26, wood: 0x6e4425, steel: 0x8f98a8, dark: 0x171a22, metal: 0x2a2e39,
+  tile: 0xd9d3c4, tile2: 0xb3ac9b, concrete2: 0x6b7184,
+  towers: [0x3a4358, 0x4a4f60, 0x575660, 0x2e3950],
+  winDark: 0x141927, winWarm: 0xffd58a, winCool: 0x9fd9ff, root: 0x3a2a1d,
+};
+const LEAVES = [0x2f5d3a, 0x3d6d3f, 0x27503f, 0x4b7a40];
+const NEON = [0xff2f7d, 0x2fe3ff, 0xffc23a, 0x8dff4f, 0xff7a2a, 0xb06bff];
+const AWNING = [0xc8323c, 0x1f8a85, 0xe0a030, 0x2f6fd0, 0x7c3aa8, 0xd9552f];
+const SHIRT = [0xc23b3b, 0x2f6fb4, 0xe9e2c8, 0x3d8f5a, 0x8e4fb0, 0xf2a03a, 0x2b2f3a, 0xd9657a, 0x2fa2a0];
+const PANTS = [0x2a2d36, 0x3a3f4e, 0x5b4a3a, 0x1f2b3d, 0x7a7f8a];
+const HAIR = [0x0d0d10, 0x1a1410, 0x3a2a1c, 0x5a4a3a, 0x222222];
+const SKIN = [0xf0c7a0, 0xd9a77e, 0xb07d55, 0x8c5b3a, 0xe7b894];
+const CLOTH = [0xe2574c, 0xf5d142, 0x6fb6ff, 0xffffff, 0x8be28b];
+
+/* =====================================================================
+   2. VOXEL STORE  — every solid thing in the diorama goes through here.
+      Cell (x,y,z) occupies the cube [x,x+1] x [y,y+1] x [z,z+1].
+      Ground top is y = 0.
+   ===================================================================== */
+const VOX = new Map();
+const KEY = (x, y, z) => ((x + 64) * 256 + (y + 16)) * 256 + (z + 128);
+// e = HDR emissive multiplier (>0 makes it glow), m = flicker mode, s = seed
+function vox(x, y, z, color, e = 0, m = 0, s = 0) {
+  VOX.set(KEY(x, y, z), { x, y, z, c: color, e, m, s });
+}
+function fill(x0, y0, z0, w, h, d, color, e = 0, m = 0) {
+  for (let x = x0; x < x0 + w; x++)
+    for (let y = y0; y < y0 + h; y++)
+      for (let z = z0; z < z0 + d; z++)
+        vox(x, y, z, Array.isArray(color) ? pick(color) : color, e, m, rnd() * 100);
+}
+// row-mirroring helper: north-row cell indices k0..k1 -> [minCell, count] in this row
+const zr = (Zf, k0, k1) => { const a = Zf(k0), b = Zf(k1); return [Math.min(a, b), Math.abs(b - a) + 1]; };
+
+const PRIMS = [];     // thin rods (wires): {m: Matrix4, c}
+const HALOS = [];     // soft glow points: {x,y,z,c,size,b,m,s}
+const LIGHTS = [];    // a few real point lights (kept low for speed)
+const FIGS = [];      // people, including riders
+const SCOOTERS = [];  // electric scooters
+const STEAM = [];     // steam sources {x,y,z}
+const ANIM = [];      // flickering emissive voxels (index into the emissive mesh)
+const TOWERS = [];
+const POLES = [];
+function addLight(color, intensity, distance, x, y, z) { LIGHTS.push({ color, intensity, distance, x, y, z }); }
+
+const _X = new THREE.Vector3(1, 0, 0);
+function addRod(a, b, thick, color) {
+  const d = new THREE.Vector3().subVectors(b, a);
+  const len = d.length();
+  if (len < 1e-4) return;
+  const p = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  const q = new THREE.Quaternion().setFromUnitVectors(_X, d.normalize());
+  const m = new THREE.Matrix4().compose(p, q, new THREE.Vector3(len, thick, thick));
+  PRIMS.push({ m, c: color });
+}
+
+/* =====================================================================
+   3. SIGNAGE  — 3x5 pixel font for Latin words, random stroke glyphs for
+      Chinese-looking neon. All made of emissive voxels.
+   ===================================================================== */
+const FONT = {
+  A: ['010','101','111','101','101'], B: ['110','101','110','101','110'], C: ['011','100','100','100','011'],
+  D: ['110','101','101','101','110'], E: ['111','100','110','100','111'], F: ['111','100','110','100','100'],
+  H: ['101','101','111','101','101'], I: ['111','010','010','010','111'], K: ['101','101','110','101','101'],
+  L: ['100','100','100','100','111'], M: ['101','111','111','101','101'], N: ['101','111','111','111','101'],
+  O: ['111','101','101','101','111'], P: ['110','101','110','100','100'], Q: ['111','101','101','111','001'],
+  R: ['110','101','110','101','101'], S: ['011','100','010','001','110'], T: ['111','010','010','010','010'],
+  U: ['101','101','101','101','111'], V: ['101','101','101','101','010'], W: ['101','101','111','111','101'],
+  ' ': ['00','00','00','00','00'],
+};
+function wordCells(word) {
+  const rows = [[], [], [], [], []];
+  for (const ch of word) {
+    const g = FONT[ch] || FONT[' '];
+    for (let r = 0; r < 5; r++) { for (const b of g[r]) rows[r].push(b === '1' ? 1 : 0); rows[r].push(0); }
+  }
+  return rows;
+}
+function glyphCells() {
+  const g = Array.from({ length: 5 }, () => [0, 0, 0, 0, 0]);
+  for (const r of [0, 2, 4]) if (rnd() < 0.6) for (let c = 0; c < 5; c++) if (rnd() < 0.75) g[r][c] = 1;
+  for (const c of [0, 2, 4]) if (rnd() < 0.5) for (let r = 0; r < 5; r++) if (rnd() < 0.8) g[r][c] = 1;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (rnd() < 0.12) g[r][c] = 1;
+  return g;
+}
+function hanziCells(n) {                 // n glyphs side by side
+  const rows = [[], [], [], [], []];
+  for (let i = 0; i < n; i++) {
+    const g = glyphCells();
+    for (let r = 0; r < 5; r++) { rows[r].push(...g[r]); if (i < n - 1) rows[r].push(0); }
+  }
+  return rows;
+}
+function vstackCells(n) {                // n glyphs stacked top to bottom
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    rows.push(...glyphCells());
+    if (i < n - 1) rows.push([0, 0, 0, 0, 0]);
+  }
+  return rows;
+}
+// neon sign on a z-facing plane; rows[0] is the top row. Returns its centre for a halo.
+function neonSign(rows, x0, yTop, plane, col, seedS, power = 2.4) {
+  const H = rows.length, W = rows[0].length;
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) vox(x0 + c, yTop - r, plane, C.dark);
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++)
+    if (rows[r][c]) vox(x0 + c, yTop - r, plane, col, power, 1, seedS);
+  return { x: x0 + W / 2, y: yTop - H / 2 + 0.5, z: plane + 0.5, w: W, h: H };
+}
+
+/* =====================================================================
+   4. BUILDINGS
+   ===================================================================== */
+// Ground: road, walkways, stall floors, alleys. Plinth underneath.
+function buildGround() {
+  for (let x = -32; x < 32; x++) {
+    for (let z = -32; z < 32; z++) {
+      const cz = z + 0.5;
+      let c;
+      if (cz > -2 && cz < 2) {                                      // road
+        c = rnd() < 0.5 ? C.asphalt : C.asphalt2;
+        if ((z === -1 || z === 0) && ((x + 64) % 6) < 3) c = 0x6f6b5c; // dashed centre line
+      } else if ((cz > 2 && cz < 5) || (cz > -5 && cz < -2)) {      // walkways
+        c = (x + 64) % 2 ? C.paver : C.paver2;
+      } else if ((cz > 5 && cz < 9) || (cz > -9 && cz < -5)) {      // stall floors
+        c = (x + 64) % 2 ? 0x2f3340 : 0x373b48;
+      } else {                                                      // back alleys
+        c = rnd() < 0.8 ? C.asphalt2 : 0x3a3d45;
+      }
+      if (rnd() < 0.012) c = 0x0c0d11;                              // drain grates
+      vox(x, -1, z, c);
+    }
+  }
+  fill(-32, -5, -32, 64, 4, 64, C.plinth);
+  for (let i = -32; i < 32; i++)                                    // amber rim light on the edge
+    for (const [x, z] of [[i, -32], [i, 31], [-32, i], [31, i]]) vox(x, -1, z, 0xffb35c, 1.1);
+}
+
+// One market stall. Built in "north" coordinates (k) and mirrored for the south row.
+function buildStall(x0, w, s) {
+  const Zf = (k) => (s > 0 ? k : -k - 1);
+  const front = Zf(5), back = Zf(8), walk = Zf(4), mid = Zf(6);
+
+  // counter with steel top
+  fill(x0, 0, front, w, 1, 1, C.wood);
+  fill(x0, 1, front, w, 1, 1, C.steel);
+  // back wall with posts
+  fill(x0, 1, back, w, 3, 1, [C.tile, C.tile2]);
+  fill(x0, 0, back, 1, 5, 1, C.metal);
+  fill(x0 + w - 1, 0, back, 1, 5, 1, C.metal);
+  // striped awning over the walkway
+  const [az, ad] = zr(Zf, 4, 8);
+  const awA = pick(AWNING), awB = pick(AWNING);
+  for (let x = x0; x < x0 + w; x++) fill(x, 5, az, 1, 1, ad, (x - x0) % 2 ? awA : awB);
+
+  // stove, flame and wok
+  const sx = x0 + 2 + Math.floor(rnd() * Math.max(1, w - 5));
+  const [mz, md] = zr(Zf, 6, 7);
+  fill(sx, 0, mz, 2, 1, md, C.dark);
+  fill(sx, 2, mz, 2, 1, md, 0x3b4150);
+  for (let x = sx; x < sx + 2; x++) for (let k = 6; k <= 7; k++) vox(x, 1, Zf(k), 0xff7a2a, 2.8, 2, rnd() * 100);
+  STEAM.push({ x: sx + 1, y: 3.2, z: s * 7 });
+  HALOS.push({ x: sx + 1, y: 1.6, z: s * 7, c: 0xff7a2a, size: 1.8, b: 0.5, m: 2, s: rnd() * 9 });
+
+  // noodle pot on the counter and two bowls
+  const px = x0 + 1;
+  vox(px, 2, front, 0xc9d1dc);
+  STEAM.push({ x: px + 0.5, y: 2.9, z: s * 5.5 });
+  for (let k = 0; k < 2; k++) vox(ri(x0 + 3, x0 + w - 2), 2, front, pick([0xff5a4a, 0xf0f0e0, 0x3fa0ff, 0xffd23a]));
+
+  // hanging roast duck / meat from the awning
+  for (let k = 0; k < 2; k++) {
+    const hx = ri(x0 + 2, x0 + w - 3);
+    vox(hx, 4, mid, 0x202020);
+    vox(hx, 3, mid, pick([0xc2572b, 0x8a3b1e, 0xd9832e]));
+  }
+
+  // paper lanterns at the counter
+  for (const lx of [x0 + 1, x0 + w - 2]) {
+    vox(lx, 4, front, C.dark);
+    const lc = pick([0xff4a2a, 0xffa030, 0xff2f4a]);
+    vox(lx, 3, front, lc, 2.6, 2, rnd() * 100);
+    HALOS.push({ x: lx + 0.5, y: 3.4, z: front + 0.5, c: lc, size: 1.6, b: 0.6, m: 2, s: rnd() * 9 });
+  }
+
+  // neon sign hanging above the awning, facing the walkway
+  const col = pick(NEON), seedS = rnd() * 100;
+  let rows = rnd() < 0.55 ? wordCells(pick(['OPEN', 'BBQ', 'KTV', 'WOK', 'TEA', 'HOT', 'BAR', 'CAFE'])) : hanziCells(2);
+  if (rows[0].length > w + 3) rows = hanziCells(2);
+  const sg = neonSign(rows, Math.round(x0 + w / 2 - rows[0].length / 2), 10, walk, col, seedS);
+  HALOS.push({ x: sg.x, y: sg.y, z: sg.z, c: col, size: 1.2 + sg.w * 0.12, b: 0.45, m: 1, s: seedS });
+
+  if (LIGHTS.length < 14 && rnd() < 0.75) addLight(0xffa552, 15, 13, x0 + w / 2, 2.6, walk + 0.5);
+
+  // people: one cook behind the wok, one or two customers on the walkway
+  FIGS.push(person({ kind: 'vendor', act: 'cook', x: sx - 0.5, z: mid + 0.5, face: s > 0 ? Math.PI : 0 }));
+  const nC = ri(1, 2);
+  for (let k = 0; k < nC; k++)
+    FIGS.push(person({ kind: 'cust', act: pick(['eat', 'eat', 'bargain', 'stand']),
+      x: x0 + rr(0.7, w - 0.7), z: walk + 0.5, face: s > 0 ? 0 : Math.PI }));
+}
+
+// Residential tower. Built with its alley-facing row at z0 in north coordinates.
+function buildTower(x0, w, z0, d, h, s) {
+  const Zf = (k) => (s > 0 ? k : -k - 1);
+  const wall = pick(C.towers);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = x0; x < x0 + w; x++) {
+      for (let k = z0; k < z0 + d; k++) {
+        const onX = x === x0 || x === x0 + w - 1;
+        const onZ = k === z0 || k === z0 + d - 1;
+        if (!onX && !onZ) continue;                    // only the outer shell is ever visible
+        const idx = onZ ? x - x0 : k - z0;
+        const z = Zf(k);
+        if (y === 0) { vox(x, y, z, C.dark); continue; }
+        if (y % 3 === 0) { vox(x, y, z, C.concrete2); continue; }
+        if (idx % 2 === 1) {
+          const r = rnd();
+          if (r < 0.42) vox(x, y, z, pick([C.winWarm, C.winWarm, 0xffe3a0]), 0.9);
+          else if (r < 0.52) vox(x, y, z, C.winCool, 0.7);
+          else if (r < 0.55) vox(x, y, z, 0x7fb4ff, 0.8, 4, rnd() * 100);   // TV glow
+          else vox(x, y, z, C.winDark);
+        } else {
+          vox(x, y, z, wall);
+        }
+      }
+    }
+  }
+  // roof slab
+  const [rz, rd] = zr(Zf, z0, z0 + d - 1);
+  fill(x0, h, rz, w, 1, rd, C.concrete2);
+  // balconies on the alley side with a little laundry
+  for (let y = 3; y < h; y += 3) {
+    for (let x = x0; x < x0 + w; x++) {
+      if (rnd() < 0.55) vox(x, y, Zf(z0 - 1), C.concrete2);
+      if (rnd() < 0.18) vox(x, y - 1, Zf(z0 - 1), pick(CLOTH));
+    }
+  }
+  // water tank and antenna with a blinking beacon
+  const tx = x0 + Math.floor(w / 2) - 1, tzk = z0 + Math.floor(d / 2) - 1;
+  if (rnd() < 0.7) { const [tz, td] = zr(Zf, tzk, tzk + 2); fill(tx, h + 1, tz, 3, 3, td, C.wood); }
+  if (rnd() < 0.8) {
+    const az = Zf(tzk + 1);
+    for (let y = h + 4; y < h + 9; y++) vox(tx + 1, y, az, C.dark);
+    vox(tx + 1, h + 9, az, 0xff2a3a, 2.4, 3, rnd() * 100);
+  }
+  // vertical neon column on the alley face
+  if (rnd() < 0.45 && w >= 8) {
+    const col = pick(NEON), seedS = rnd() * 100;
+    const sg = neonSign(vstackCells(2), x0 + 1, ri(14, 22), Zf(z0), col, seedS, 2.6);
+    HALOS.push({ x: sg.x, y: sg.y, z: sg.z, c: col, size: 3, b: 0.5, m: 1, s: seedS });
+    if (LIGHTS.length < 16) addLight(col, 8, 12, sg.x, 4.5, Zf(z0 - 2) + 0.5);
+  }
+  TOWERS.push({ x0, w, z0, h, s });
+}
+
+// Banyan-style tree in the back alley
+function buildTree(tx, tz, s) {
+  const Zf = (k) => (s > 0 ? k : -k - 1);
+  const cy = 9;
+  for (let dx = -3; dx <= 3; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) {
+    const q = (dx * dx) / 10.2 + (dy * dy) / 4 + (dz * dz) / 4.8;
+    if (q <= 1 && rnd() < 0.82) vox(tx + dx, cy + dy, Zf(tz + dz), pick(LEAVES));
+  }
+  for (let y = 0; y < cy - 2; y++) vox(tx, y, Zf(tz), C.root);
+  for (const ox of [-2, 2]) for (let y = 0; y < cy - 2; y++) if (rnd() < 0.9) vox(tx + ox, y, Zf(tz), C.root);
+}
+
+// Thin rod chain sagging like a real cable
+function wire(a, b, color = 0x0d0f13, sag = 0.12) {
+  const len = a.distanceTo(b);
+  const n = Math.max(3, Math.ceil(len / 1.6));
+  let prev = null;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const p = new THREE.Vector3().lerpVectors(a, b, t);
+    p.y -= sag * len * 4 * t * (1 - t);
+    if (prev) addRod(prev, p, 0.07, color);
+    prev = p;
+  }
+}
+
+function buildCity() {
+  for (const s of [1, -1]) {
+    let x = -31;                                    // front row, right behind the alley
+    while (x + 8 <= 31) {
+      const w = ri(8, 11);
+      if (x + w > 31) break;
+      buildTower(x, w, 13, ri(8, 10), ri(14, 34), s);
+      x += w + ri(0, 1);
+    }
+    x = -31;                                        // second row, taller
+    while (x + 9 <= 31) {
+      const w = ri(9, 12);
+      if (x + w > 31) break;
+      buildTower(x, w, 24, 7, ri(18, 40), s);
+      x += w + ri(0, 2);
+    }
+  }
+}
+
+function buildAlleys() {
+  for (const s of [1, -1]) {
+    const Zf = (k) => (s > 0 ? k : -k - 1);
+    const pz = Zf(10);
+    for (let i = 0; i < 9; i++) {
+      const x = -28 + i * 7, h = ri(8, 10);
+      fill(x, 0, pz, 1, h, 1, C.metal);
+      POLES.push({ a: new THREE.Vector3(x + 0.5, h - 0.3, pz + 0.5), s, x });
+    }
+    for (const tx of [-18, 3, 17]) buildTree(tx, 10, s);
+    for (let i = 0; i < 6; i++) vox(ri(-30, 30), 0, Zf(11), pick([0x2f6f4a, 0x2f4a7a, 0x5a5f66]));
+  }
+  // wires: along each alley, across the street, and up to the towers
+  for (const s of [1, -1]) {
+    const row = POLES.filter((p) => p.s === s);
+    for (let i = 0; i < row.length - 1; i++) wire(row[i].a, row[i + 1].a);
+  }
+  const N = POLES.filter((p) => p.s > 0), S = POLES.filter((p) => p.s < 0);
+  for (let i = 0; i < N.length; i++) {
+    if (rnd() < 0.8) wire(N[i].a, S[clamp(i + ri(-2, 2), 0, S.length - 1)].a, 0x0d0f13, 0.25);
+  }
+  for (const t of TOWERS) {
+    if (rnd() < 0.6) continue;
+    const pole = POLES.filter((p) => p.s === t.s).reduce((best, p) => (Math.abs(p.x - t.x0) < Math.abs(best.x - t.x0) ? p : best));
+    const fz = t.s > 0 ? t.z0 : -t.z0;
+    const anchor = new THREE.Vector3(t.x0 + rr(0.5, t.w - 0.5), rr(9, Math.min(16, t.h - 2)), fz);
+    wire(pole.a, anchor, 0x0d0f13, 0.1);
+  }
+}
+
+// A stationary street-food scene is not complete without lanes of people and scooters
+function person(o) {
+  return Object.assign({
+    kind: 'walk', act: 'walk', x: 0, x0: 0, z: 0, dir: 1, face: 0, spd: 1.4,
+    scale: rr(0.94, 1.06), ph: rr(0, 6.28),
+    shirt: pick(SHIRT), pants: pick(PANTS), hair: pick(HAIR), skin: pick(SKIN), mount: -1,
+  }, o);
+}
+
+function populateStreet() {
+  for (let i = 0; i < 26; i++)            // north walkway, walking +x
+    FIGS.push(person({ kind: 'walk', act: 'walk', x0: rr(-32, 32), z: 3.5, dir: 1, face: Math.PI / 2, spd: rr(1.1, 1.8) }));
+  for (let i = 0; i < 26; i++)            // south walkway, walking -x
+    FIGS.push(person({ kind: 'walk', act: 'walk', x0: rr(-32, 32), z: -3.5, dir: -1, face: -Math.PI / 2, spd: rr(1.1, 1.8) }));
+  for (let i = 0; i < 16; i++) {          // scooters on the road, two lanes
+    const dir = i % 2 ? 1 : -1;
+    const si = SCOOTERS.length;
+    SCOOTERS.push({
+      x0: rr(-32, 32), z: dir > 0 ? 0.9 : -0.9, dir, spd: rr(2.2, 3.4), rot: dir > 0 ? 0 : Math.PI,
+      col: pick([0xe8e0c8, 0xd9473f, 0x3c8fd1, 0xf2b234, 0x7ccf6b, 0xffffff]),
+      M: new THREE.Matrix4(),
+    });
+    FIGS.push(person({ kind: 'rider', act: 'ride', mount: si, scale: 1 }));
+  }
+}
+
+/* =====================================================================
+   5. RENDERER, SCENE, CAMERA
+   ===================================================================== */
+const PR = Math.min(window.devicePixelRatio, 2);
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(PR);
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const HORIZON = 0x221a38;
+scene.fog = new THREE.FogExp2(HORIZON, 0.0085);
+
+const camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 0.1, 600);
+
+const uScale = { value: 1 };                       // converts world-size to screen pixels for points
+// sky dome that follows the camera
+const sky = new THREE.Group();
+scene.add(sky);
+const skyMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(330, 32, 16),
+  new THREE.ShaderMaterial({
+    uniforms: {
+      uTop: { value: new THREE.Color(0x060818) },
+      uMid: { value: new THREE.Color(0x1d1836) },
+      uHaze: { value: new THREE.Color(0xff8a4a) },
+    },
+    vertexShader: `varying vec3 vD;
+      void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHaze; varying vec3 vD;
+      void main(){
+        float h = vD.y;
+        vec3 c = mix(uMid, uTop, smoothstep(0.0, 0.55, h));
+        c += uHaze * exp(-max(h, 0.0) * 10.0) * 0.3;      // city glow on the low clouds
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    side: THREE.BackSide, depthWrite: false,
+  })
+);
+skyMesh.renderOrder = -10;
+skyMesh.frustumCulled = false;
+sky.add(skyMesh);
+{
+  const n = 420, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3(rr(-1, 1), rr(0.05, 1), rr(-1, 1)).normalize().multiplyScalar(300);
+    pos.set([v.x, v.y, v.z], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  sky.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfd0ff, size: 1.3, sizeAttenuation: false, transparent: true, opacity: 0.55 })));
+}
+
+// lighting: cool moon fill plus the warm street lights
+scene.add(new THREE.HemisphereLight(0x5a6aaa, 0x2a1c14, 0.9));
+const moon = new THREE.DirectionalLight(0x9fb6ff, 0.4);
+moon.position.set(-40, 70, 30);
+scene.add(moon);
+
+/* =====================================================================
+   6. BUILD THE WORLD
+   ===================================================================== */
+buildGround();
+for (const s of [1, -1]) {
+  let x = -30;
+  while (x + 6 <= 31) {
+    const w = ri(6, 8);
+    if (x + w > 31) break;
+    buildStall(x, w, s);
+    x += w + ri(0, 2);
+  }
+}
+buildCity();
+buildAlleys();
+populateStreet();
+for (const L of LIGHTS) {
+  const pl = new THREE.PointLight(L.color, L.intensity, L.distance, 2);
+  pl.position.set(L.x, L.y, L.z);
+  scene.add(pl);
+}
+
+/* ---- static voxels: exposed faces only, one instanced draw each ---- */
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+let EMIS = null;
+{
+  const solidList = [], emisList = [];
+  for (const v of VOX.values()) {
+    const { x, y, z } = v;
+    if (VOX.has(KEY(x + 1, y, z)) && VOX.has(KEY(x - 1, y, z)) && VOX.has(KEY(x, y + 1, z)) &&
+        VOX.has(KEY(x, y - 1, z)) && VOX.has(KEY(x, y, z + 1)) && VOX.has(KEY(x, y, z - 1))) continue;
+    (v.e > 0 ? emisList : solidList).push(v);
+  }
+  const m = new THREE.Matrix4(), col = new THREE.Color();
+
+  const solid = new THREE.InstancedMesh(BOX,
+    new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.02 }),
+    solidList.length + PRIMS.length);
+  solidList.forEach((v, i) => {
+    m.makeTranslation(v.x + 0.5, v.y + 0.5, v.z + 0.5);
+    solid.setMatrixAt(i, m);
+    solid.setColorAt(i, col.setHex(v.c));
+  });
+  PRIMS.forEach((p, j) => {
+    const i = solidList.length + j;
+    solid.setMatrixAt(i, p.m);
+    solid.setColorAt(i, col.setHex(p.c));
+  });
+  scene.add(solid);
+
+  EMIS = new THREE.InstancedMesh(BOX, new THREE.MeshBasicMaterial({ color: 0xffffff }), emisList.length);
+  emisList.forEach((v, i) => {
+    m.makeTranslation(v.x + 0.5, v.y + 0.5, v.z + 0.5);
+    EMIS.setMatrixAt(i, m);
+    col.setHex(v.c).multiplyScalar(v.e);            // HDR: values above 1 feed the bloom
+    EMIS.setColorAt(i, col);
+    if (v.m) ANIM.push({ i, r: col.r, g: col.g, b: col.b, m: v.m, s: v.s });
+  });
+  scene.add(EMIS);
+}
+
+/* ---- people and scooters: one instanced mesh per body part, updated per frame ---- */
+const matPeople = new THREE.MeshStandardMaterial({ roughness: 0.75 });
+const matBike = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1 });
+const matLamp = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const NF = FIGS.length, NS = SCOOTERS.length;
+const headM = new THREE.InstancedMesh(BOX, matPeople, NF);
+const hairM = new THREE.InstancedMesh(BOX, matPeople, NF);
+const torsoM = new THREE.InstancedMesh(BOX, matPeople, NF);
+const legM = new THREE.InstancedMesh(BOX, matPeople, NF * 2);
+const armM = new THREE.InstancedMesh(BOX, matPeople, NF * 2);
+const deckM = new THREE.InstancedMesh(BOX, matBike, NS);
+const panelM = new THREE.InstancedMesh(BOX, matBike, NS);
+const seatM = new THREE.InstancedMesh(BOX, matBike, NS);
+const rearM = new THREE.InstancedMesh(BOX, matBike, NS);
+const wheelM = new THREE.InstancedMesh(BOX, matBike, NS * 2);
+const headLampM = new THREE.InstancedMesh(BOX, matLamp, NS);
+const tailLampM = new THREE.InstancedMesh(BOX, matLamp, NS);
+const DYN = [headM, hairM, torsoM, legM, armM, deckM, panelM, seatM, rearM, wheelM, headLampM, tailLampM];
+{
+  const c = new THREE.Color();
+  FIGS.forEach((f, i) => {
+    headM.setColorAt(i, c.setHex(f.skin));
+    hairM.setColorAt(i, c.setHex(f.hair));
+    torsoM.setColorAt(i, c.setHex(f.shirt));
+    legM.setColorAt(2 * i, c.setHex(f.pants)); legM.setColorAt(2 * i + 1, c.setHex(f.pants));
+    armM.setColorAt(2 * i, c.setHex(f.shirt)); armM.setColorAt(2 * i + 1, c.setHex(f.shirt));
+  });
+  SCOOTERS.forEach((s, i) => {
+    deckM.setColorAt(i, c.setHex(C.dark));
+    panelM.setColorAt(i, c.setHex(s.col));
+    seatM.setColorAt(i, c.setHex(C.dark));
+    rearM.setColorAt(i, c.setHex(s.col));
+    wheelM.setColorAt(2 * i, c.setHex(0x111318)); wheelM.setColorAt(2 * i + 1, c.setHex(0x111318));
+    headLampM.setColorAt(i, c.setRGB(2.6, 2.5, 2.1));
+    tailLampM.setColorAt(i, c.setRGB(2.0, 0.12, 0.08));
+  });
+  for (const mesh of DYN) { mesh.frustumCulled = false; scene.add(mesh); }
+}
+
+/* ---- glow halos (additive gaussian points) ---- */
+const haloMat = new THREE.ShaderMaterial({
+  uniforms: { uScale },
+  vertexShader: `attribute float aSize; attribute vec3 aColor; attribute float aBright; uniform float uScale;
+    varying vec3 vC; varying float vB;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = aSize * uScale / max(-mv.z, 0.1);
+      gl_Position = projectionMatrix * mv;
+      vC = aColor; vB = aBright;
+    }`,
+  fragmentShader: `varying vec3 vC; varying float vB;
+    void main(){
+      vec2 q = gl_PointCoord * 2.0 - 1.0;
+      float a = exp(-dot(q, q) * 9.0) * vB;
+      if (a < 0.002) discard;
+      gl_FragColor = vec4(vC * a, 1.0);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const haloGeo = new THREE.BufferGeometry();
+{
+  const n = HALOS.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const size = new Float32Array(n), bright = new Float32Array(n), tc = new THREE.Color();
+  HALOS.forEach((h, i) => {
+    pos.set([h.x, h.y, h.z], i * 3);
+    tc.setHex(h.c); col.set([tc.r, tc.g, tc.b], i * 3);
+    size[i] = h.size; bright[i] = h.b;
+  });
+  haloGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  haloGeo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  haloGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  haloGeo.setAttribute('aBright', new THREE.BufferAttribute(bright, 1));
+  const halos = new THREE.Points(haloGeo, haloMat);
+  halos.frustumCulled = false;
+  scene.add(halos);
+  // the moon: a soft halo low in the sky
+  const mg = new THREE.BufferGeometry();
+  mg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.45 * 280, 0.5 * 280, -0.74 * 280]), 3));
+  mg.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array([0.7, 0.78, 1.0]), 3));
+  mg.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array([52]), 1));
+  mg.setAttribute('aBright', new THREE.BufferAttribute(new Float32Array([0.35]), 1));
+  sky.add(new THREE.Points(mg, haloMat));
+}
+
+/* ---- steam from woks and pots ---- */
+const steamU = { uTime: { value: 0 }, uScale };
+const steamGeo = new THREE.BufferGeometry();
+{
+  const pos = [], seeds = [];
+  for (const src of STEAM) for (let k = 0; k < 22; k++) {
+    pos.push(src.x + rr(-0.25, 0.25), src.y, src.z + rr(-0.25, 0.25));
+    seeds.push(rnd());
+  }
+  steamGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  steamGeo.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1));
+}
+const steamMat = new THREE.ShaderMaterial({
+  uniforms: steamU,
+  vertexShader: `attribute float aSeed; uniform float uTime; uniform float uScale; varying float vA;
+    void main(){
+      float life = fract(uTime * 0.085 + aSeed);
+      vec3 p = position;
+      p.y += life * 7.5;
+      p.x += sin(uTime * 0.6 + aSeed * 40.0) * (0.3 + life * 1.8);
+      p.z += cos(uTime * 0.45 + aSeed * 19.0) * (0.2 + life * 1.0);
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float ws = mix(0.35, 1.6, life);
+      gl_PointSize = ws * uScale / max(-mv.z, 0.1);
+      vA = smoothstep(0.0, 0.2, life) * (1.0 - life) * 0.35;
+    }`,
+  fragmentShader: `varying float vA;
+    void main(){
+      vec2 q = gl_PointCoord * 2.0 - 1.0;
+      float a = exp(-dot(q, q) * 3.0) * vA;
+      gl_FragColor = vec4(vec3(1.0, 0.86, 0.72) * a, 1.0);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const steam = new THREE.Points(steamGeo, steamMat);
+steam.frustumCulled = false;
+scene.add(steam);
+
+/* ---- light drizzle ---- */
+const rainU = { uTime: { value: 0 }, uH: { value: 40 }, uColor: { value: new THREE.Color(0xb9d6ff) } };
+const rainGeo = new THREE.BufferGeometry();
+{
+  const n = 2600, pos = new Float32Array(n * 6), end = new Float32Array(n * 2), seed = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const x = rr(-36, 36), y = rr(0, 40), z = rr(-36, 36), sd = rnd();
+    for (let v = 0; v < 2; v++) {                       // each streak = top and bottom vertex
+      const k = i * 2 + v;
+      pos.set([x, y, z], k * 3);
+      end[k] = v; seed[k] = sd;
+    }
+  }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  rainGeo.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+  rainGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+}
+const rainMat = new THREE.ShaderMaterial({
+  uniforms: rainU,
+  vertexShader: `attribute float aEnd; attribute float aSeed; uniform float uTime; uniform float uH; varying float vA;
+    void main(){
+      float spd = 15.0 + aSeed * 7.0;
+      float y0 = mod(position.y - uTime * spd, uH);
+      float len = 1.4 + aSeed * 0.9;
+      vec3 p = vec3(position.x, y0 + aEnd * len, position.z);
+      p.x += aEnd * len * 0.18;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      vA = aEnd;
+    }`,
+  fragmentShader: `uniform vec3 uColor; varying float vA;
+    void main(){ gl_FragColor = vec4(uColor, vA * 0.22); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const rain = new THREE.LineSegments(rainGeo, rainMat);
+rain.frustumCulled = false;
+scene.add(rain);
+
+/* ---- wet street: a mirror plane that only shows in the puddles ---- */
+const WET = {
+  uniforms: {
+    color: { value: null },
+    tDiffuse: { value: null },
+    textureMatrix: { value: null },
+  },
+  vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vW;
+    void main(){
+      vUv = textureMatrix * vec4(position, 1.0);
+      vW = (modelMatrix * vec4(position, 1.0)).xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; varying vec3 vW;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vnoise(vec2 p){
+      vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * vnoise(p); p *= 2.03; a *= 0.5; } return v; }
+    void main(){
+      vec3 refl = texture2DProj(tDiffuse, vUv).rgb * color;
+      float puddle = smoothstep(0.5, 0.66, fbm(vW.xz * 0.22 + 3.1));
+      vec3 V = normalize(cameraPosition - vW);
+      float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
+      float a = mix(0.12, 0.9, puddle) * (0.35 + 0.65 * fres);
+      gl_FragColor = vec4(refl, a);
+    }`,
+};
+const wetFloor = new Reflector(new THREE.PlaneGeometry(64, 64), {
+  shader: WET, color: 0xffffff, multisample: 4,
+  textureWidth: Math.round(innerWidth * PR * 0.6), textureHeight: Math.round(innerHeight * PR * 0.6),
+  clipBias: 0.003,
+});
+wetFloor.rotation.x = -Math.PI / 2;
+wetFloor.position.y = 0.02;
+wetFloor.material.transparent = true;
+wetFloor.material.depthWrite = false;
+scene.add(wetFloor);
+
+/* =====================================================================
+   7. POST: bloom for the neon, filmic tone map, vignette and grain
+   ===================================================================== */
+const rt = new THREE.WebGLRenderTarget(innerWidth * PR, innerHeight * PR, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.4, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)) + uTime) * 43758.5453); }
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec2 q = vUv - 0.5;
+      c.rgb *= 1.0 - dot(q, q) * 0.7;
+      c.rgb += (hash(gl_FragCoord.xy) - 0.5) * 0.018;
+      gl_FragColor = c;
+    }`,
+});
+composer.addPass(grade);
+
+/* =====================================================================
+   8. CAMERA: a closed 30-second loop, plus a free orbit on C
+   ===================================================================== */
+// [camera position, look target]. The list wraps, so the loop is seamless.
+const CAM_KEYS = [
+  [[-31.0, 12.0, -1.0], [3.0, 2.5, 0.0]],    // above the sign bands, looking down the road
+  [[-15.0, 10.0, 0.5],  [6.0, 3.0, 0.0]],
+  [[-1.0, 9.0, -1.0],   [3.0, 4.0, -6.0]],   // lift over the south stalls
+  [[12.0, 13.0, 2.0],   [-4.0, 6.0, -10.0]], // rise above the wires
+  [[26.0, 26.0, -8.0],  [0.0, 6.0, -14.0]],
+  [[36.0, 46.0, 22.0],  [0.0, 4.0, 0.0]],    // high overview from the north-east
+  [[-4.0, 52.0, -22.0], [0.0, 2.0, 0.0]],    // over the skyline
+  [[-30.0, 30.0, -6.0], [-6.0, 4.0, 0.0]],
+  [[-31.0, 14.0, -3.0], [4.0, 3.0, 0.0]],    // dive back down to the start
+];
+const camPosCurve = new THREE.CatmullRomCurve3(CAM_KEYS.map((k) => new THREE.Vector3(...k[0])), true, 'centripetal');
+const camTgtCurve = new THREE.CatmullRomCurve3(CAM_KEYS.map((k) => new THREE.Vector3(...k[1])), true, 'centripetal');
+const _cp = new THREE.Vector3(), _ct = new THREE.Vector3();
+function cinematicPose(t) {
+  const u = (t / LOOP_SECONDS) % 1;
+  camPosCurve.getPointAt(u, _cp);
+  camTgtCurve.getPointAt(u, _ct);
+  const w = (t / LOOP_SECONDS) * Math.PI * 2;           // breathing that repeats every 30 s
+  _cp.x += Math.sin(2 * w) * 0.12;
+  _cp.y += Math.sin(3 * w + 1.0) * 0.08;
+  _cp.z += Math.cos(w) * 0.1;
+}
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 3;
+controls.maxDistance = 160;
+controls.maxPolarAngle = Math.PI * 0.485;
+controls.enabled = false;
+
+const hint = document.getElementById('hint');
+let hintTimer = 0;
+let mode = 'cine';
+let blendStart = -100;
+const blendP = new THREE.Vector3(), blendT = new THREE.Vector3(), lookT = new THREE.Vector3();
+
+function toggleMode() {
+  const now = clock.getElapsedTime();
+  if (mode === 'cine') {
+    mode = 'orbit';
+    controls.target.copy(lookT);
+    controls.enabled = true;
+    controls.update();
+    hint.classList.add('show');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => hint.classList.remove('show'), 6000);
+  } else {
+    mode = 'cine';
+    controls.enabled = false;
+    blendP.copy(camera.position);
+    blendT.copy(controls.target);
+    blendStart = now;
+    hint.classList.remove('show');
+  }
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyC' && !e.repeat) toggleMode();
+});
+
+/* =====================================================================
+   9. ANIMATION
+   ===================================================================== */
+function flicker(m, s, t) {
+  switch (m) {
+    case 1: {                                             // neon: buzz with the odd stutter
+      const stutter = Math.sin(t * (0.7 + (s % 1) * 1.7) + s * 3.1) > 0.975 ? 0.22 : 1;
+      return (0.92 + 0.08 * Math.sin(t * 9.0 + s)) * stutter;
+    }
+    case 2: return 0.9 + 0.1 * Math.sin(t * 1.3 + s);     // lantern breathing
+    case 3: return ((t * 0.7 + s * 0.13) % 1) < 0.2 ? 1.0 : 0.12;   // beacon
+    case 4: return 0.55 + 0.45 * Math.sin(t * (4 + (s % 3)) + s);   // TV glow
+    default: return 1;
+  }
+}
+
+const _root = new THREE.Matrix4(), _rootR = new THREE.Matrix4(), _tmp = new THREE.Matrix4();
+const _rot = new THREE.Matrix4(), _tr = new THREE.Matrix4(), _sc = new THREE.Matrix4(), _out = new THREE.Matrix4();
+const _v3 = new THREE.Vector3(), ZERO = [0, 0, 0];
+
+// place one box part: pivot p, rotations rx/rz, centre offset o, size s, under root
+function setPart(mesh, idx, root, p, rx, rz, o, s) {
+  _tmp.makeTranslation(p[0], p[1], p[2]);
+  if (rx) { _rot.makeRotationX(rx); _tmp.multiply(_rot); }
+  if (rz) { _rot.makeRotationZ(rz); _tmp.multiply(_rot); }
+  _tr.makeTranslation(o[0], o[1], o[2]); _tmp.multiply(_tr);
+  _sc.makeScale(s[0], s[1], s[2]); _tmp.multiply(_sc);
+  _out.multiplyMatrices(root, _tmp);
+  mesh.setMatrixAt(idx, _out);
+}
+function makeRoot(x, y, z, face, sc) {
+  _root.makeRotationY(face).scale(_v3.set(sc, sc, sc));
+  _root.setPosition(x, y, z);
+  return _root;
+}
+function poseOf(f, t) {
+  switch (f.act) {
+    case 'walk': {
+      const sw = Math.sin(f.spd * t * 2.8 + f.ph);
+      return { lL: sw * 0.55, lR: -sw * 0.55, aL: -sw * 0.45, aR: sw * 0.45, aLz: 0, aRz: 0 };
+    }
+    case 'eat': {
+      const b = Math.sin(t * 1.9 + f.ph);
+      return { lL: 0, lR: 0, aL: 0.05 + b * 0.05, aR: -2.2 + b * 0.12, aLz: 0.05, aRz: -0.2 };
+    }
+    case 'bargain': {
+      const w = Math.sin(t * 4.2 + f.ph);
+      return { lL: 0, lR: 0, aL: 0.2, aR: -1.3 + w * 0.3, aLz: 0, aRz: -0.3 + w * 0.2 };
+    }
+    case 'cook':
+      return { lL: 0, lR: 0, aL: -1.0 + Math.sin(t * 2.8 + f.ph) * 0.5, aR: -1.0 + Math.cos(t * 2.4 + f.ph) * 0.6, aLz: 0, aRz: 0 };
+    case 'ride':
+      return { lL: -1.45, lR: -1.45, aL: -1.2, aR: -1.2, aLz: 0.05, aRz: -0.05 };
+    default:
+      return { lL: 0, lR: 0, aL: Math.sin(t * 0.9 + f.ph) * 0.05, aR: Math.sin(t * 0.8 + f.ph + 1) * 0.06, aLz: 0, aRz: 0 };
+  }
+}
+function drawFigure(i, root, P) {
+  setPart(legM, 2 * i,     root, [-0.24, 2.0, 0], P.lL, 0, [0, -1.0, 0], [0.42, 2.0, 0.46]);
+  setPart(legM, 2 * i + 1, root, [ 0.24, 2.0, 0], P.lR, 0, [0, -1.0, 0], [0.42, 2.0, 0.46]);
+  setPart(torsoM, i, root, [0, 2.0, 0], 0, 0, [0, 0.8, 0], [0.98, 1.6, 0.56]);
+  setPart(armM, 2 * i,     root, [-0.7, 3.5, 0], P.aL, P.aLz, [0, -0.8, 0], [0.34, 1.6, 0.34]);
+  setPart(armM, 2 * i + 1, root, [ 0.7, 3.5, 0], P.aR, P.aRz, [0, -0.8, 0], [0.34, 1.6, 0.34]);
+  setPart(headM, i, root, [0, 3.6, 0], 0, 0, [0, 0.4, 0], [0.76, 0.8, 0.76]);
+  setPart(hairM, i, root, [0, 3.6, 0], 0, 0, [0, 0.9, -0.04], [0.8, 0.3, 0.8]);
+}
+
+function updateScooters(t) {
+  for (let i = 0; i < SCOOTERS.length; i++) {
+    const s = SCOOTERS[i];
+    const x = wrapX(s.x0 + s.dir * s.spd * t);
+    const k = smooth(31.8, 27, Math.abs(x));             // fade out at the wrap point
+    _root.makeRotationY(s.rot).scale(_v3.set(k, k, k));
+    _root.setPosition(x, 0.03 * Math.abs(Math.sin(t * 6 + s.x0)), s.z);
+    s.M.copy(_root);
+    setPart(deckM, i, _root, ZERO, 0, 0, [0, 0.5, 0], [2.2, 0.4, 0.8]);
+    setPart(panelM, i, _root, ZERO, 0, 0, [0.9, 1.2, 0], [0.3, 1.4, 0.7]);
+    setPart(seatM, i, _root, ZERO, 0, 0, [-0.5, 1.2, 0], [1.0, 0.3, 0.7]);
+    setPart(rearM, i, _root, ZERO, 0, 0, [-1.05, 1.0, 0], [0.5, 1.0, 0.8]);
+    setPart(wheelM, 2 * i,     _root, ZERO, 0, 0, [0.85, 0.4, 0], [0.8, 0.8, 0.3]);
+    setPart(wheelM, 2 * i + 1, _root, ZERO, 0, 0, [-0.85, 0.4, 0], [0.8, 0.8, 0.3]);
+    setPart(headLampM, i, _root, ZERO, 0, 0, [1.1, 1.0, 0], [0.12, 0.2, 0.5]);
+    setPart(tailLampM, i, _root, ZERO, 0, 0, [-1.33, 1.0, 0], [0.1, 0.2, 0.5]);
+  }
+}
+function updateFigures(t) {
+  for (let i = 0; i < FIGS.length; i++) {
+    const f = FIGS[i];
+    let root;
+    if (f.kind === 'rider') {                              // riders sit on their scooter
+      const s = SCOOTERS[f.mount];
+      _tmp.makeTranslation(-0.5, -0.6, 0);
+      _rot.makeRotationY(Math.PI / 2);
+      _tmp.multiply(_rot);
+      _rootR.multiplyMatrices(s.M, _tmp);
+      root = _rootR;
+    } else {
+      let x = f.x, y = 0, k = f.scale;
+      if (f.kind === 'walk') {
+        x = wrapX(f.x0 + f.dir * f.spd * t);
+        y = 0.1 * Math.abs(Math.sin(f.spd * t * 2.8 + f.ph));   // foot bounce
+        k *= smooth(31.8, 27, Math.abs(x));
+      }
+      root = makeRoot(x, y, f.z, f.face, k);
+    }
+    drawFigure(i, root, poseOf(f, t));
+  }
+}
+
+function animateWorld(t) {
+  const ea = EMIS.instanceColor.array;
+  for (const a of ANIM) {
+    const f = flicker(a.m, a.s, t), k = a.i * 3;
+    ea[k] = a.r * f; ea[k + 1] = a.g * f; ea[k + 2] = a.b * f;
+  }
+  EMIS.instanceColor.needsUpdate = true;
+
+  const ba = haloGeo.attributes.aBright.array;
+  for (let i = 0; i < HALOS.length; i++) ba[i] = HALOS[i].b * flicker(HALOS[i].m, HALOS[i].s, t);
+  haloGeo.attributes.aBright.needsUpdate = true;
+
+  updateScooters(t);
+  updateFigures(t);
+  for (const mesh of DYN) mesh.instanceMatrix.needsUpdate = true;
+
+  steamU.uTime.value = t;
+  rainU.uTime.value = t;
+  grade.uniforms.uTime.value = t;
+}
+
+/* =====================================================================
+   10. LOOP + RESIZE
+   ===================================================================== */
+const clock = new THREE.Clock();
+function frame() {
+  const t = clock.getElapsedTime();
+  animateWorld(t);
+
+  if (mode === 'cine') {
+    cinematicPose(t);
+    const b = smooth(0, 2.2, t - blendStart);              // ease back in from orbit, if needed
+    camera.position.lerpVectors(blendP, _cp, b);
+    lookT.lerpVectors(blendT, _ct, b);
+    camera.lookAt(lookT);
+  } else {
+    controls.update();
+  }
+
+  sky.position.copy(camera.position);
+  composer.render();
+  requestAnimationFrame(frame);
+}
+
+function onResize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  composer.setSize(w, h);
+  uScale.value = (h * PR) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
+  wetFloor.getRenderTarget().setSize(Math.round(w * PR * 0.6), Math.round(h * PR * 0.6));
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+// start on the first frame of the loop
+cinematicPose(0);
+camera.position.copy(_cp);
+lookT.copy(_ct);
+camera.lookAt(lookT);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
